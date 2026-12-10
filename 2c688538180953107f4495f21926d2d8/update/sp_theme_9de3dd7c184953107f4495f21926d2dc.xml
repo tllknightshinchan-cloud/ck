@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_theme">
+    <sp_theme action="INSERT_OR_UPDATE">
+        <css_variables/>
+        <footer/>
+        <footer_fixed>true</footer_fixed>
+        <header display_value="CK Header">7793d57c184953107f4495f21926d2cb</header>
+        <icon/>
+        <logo/>
+        <logo_alt_text/>
+        <matching_now_experience_theme/>
+        <name>CityKonnect Theme</name>
+        <navbar_fixed>true</navbar_fixed>
+        <sys_class_name>sp_theme</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:28:41</sys_created_on>
+        <sys_id>9de3dd7c184953107f4495f21926d2dc</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>CityKonnect Theme</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_theme_9de3dd7c184953107f4495f21926d2dc</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:28:41</sys_updated_on>
+        <turn_off_scss_compilation>false</turn_off_scss_compilation>
+    </sp_theme>
+    <sys_translated_text action="delete_multiple" query="documentkey=9de3dd7c184953107f4495f21926d2dc"/>
+</record_update>

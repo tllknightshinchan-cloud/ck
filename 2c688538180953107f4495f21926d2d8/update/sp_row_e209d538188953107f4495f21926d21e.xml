@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_row">
+    <sp_row action="INSERT_OR_UPDATE">
+        <aria_label/>
+        <class_name/>
+        <order>1</order>
+        <semantic_tag/>
+        <sp_column/>
+        <sp_container display_value="Home - Container 1">0fe61934188953107f4495f21926d297</sp_container>
+        <sys_class_name>sp_row</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:50:42</sys_created_on>
+        <sys_id>e209d538188953107f4495f21926d21e</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>1</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_row_e209d538188953107f4495f21926d21e</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:50:42</sys_updated_on>
+    </sp_row>
+</record_update>

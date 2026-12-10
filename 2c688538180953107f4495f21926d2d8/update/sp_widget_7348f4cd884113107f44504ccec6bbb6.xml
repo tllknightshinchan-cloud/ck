@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $timeout, $window) {
+  var c = this;
+  var BLUR_MIN = 60;    // sharpness limit: raise if blurry photos pass, lower if good ones fail
+  var ACC_MAX = 100;    // GPS accuracy limit in metres (use 1000 for laptop testing)
+  var stream = null, rec = null;
+  var SR = $window.SpeechRecognition || $window.webkitSpeechRecognition;
+
+  c.cats = [
+    {v: 'roads', l: 'Roads & Potholes', d: 'Roads & Public Works Department'},
+    {v: 'streetlight', l: 'Streetlight', d: 'Electricity Department'},
+    {v: 'sanitation', l: 'Sanitation & Drains', d: 'Sanitation Department'},
+    {v: 'waste', l: 'Waste Management', d: 'Solid Waste Management'},
+    {v: 'water', l: 'Water Supply', d: 'Water Supply Board'},
+    {v: 'infrastructure', l: 'Public Infrastructure', d: 'Public Works Department'},
+    {v: 'other', l: 'Other', d: 'General Administration'}
+  ];
+  c.depts = ['Roads & Public Works Department', 'Electricity Department', 'Sanitation Department',
+             'Solid Waste Management', 'Water Supply Board', 'Public Works Department', 'General Administration'];
+  c.voiceOk = !!SR;
+
+  function init() {
+    c.f = {category: '', department: '', urgency: 'normal', description: '', ward: '', zip: '', landmark: ''};
+    c.errors = []; c.photo = null; c.geo = null; c.blur = null;
+    c.camOn = false; c.camError = ''; c.done = false; c.busy = false;
+    c.autoDept = false; c.lang = 'en-IN'; c.listening = false;
+  }
+  init();
+  c.reset = init;
+
+  c.onCategory = function() {
+    for (var i = 0; i < c.cats.length; i++) {
+      if (c.cats[i].v === c.f.category) { c.f.department = c.cats[i].d; c.autoDept = true; return; }
+    }
+  };
+
+  // ---- Location only ----
+  c.locate = function() {
+    c.camError = '';
+    if (!navigator.geolocation) { c.camError = 'Location is not supported in this browser.'; return; }
+    navigator.geolocation.getCurrentPosition(function(p) {
+      $scope.$apply(function() { c.geo = {lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}; });
+    }, function() {
+      $scope.$apply(function() { c.camError = 'Please allow location access to continue.'; });
+    }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+  };
+
+  // ---- Geo camera ----
+  c.stopCamera = function() {
+    if (stream) { stream.getTracks().forEach(function(t) { t.stop(); }); stream = null; }
+    c.camOn = false;
+  };
+
+  c.startCamera = function() {
+    c.camError = ''; c.photo = null;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      c.camError = 'Camera is not available in this browser. Please use Chrome or Edge.'; return;
+    }
+    navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}).then(function(s) {
+      stream = s; c.camOn = true;
+      $timeout(function() { document.getElementById('ckr-video').srcObject = s; });
+    }).catch(function() {
+      $timeout(function() { c.camError = 'Please allow camera access in your browser.'; });
+    });
+  };
+
+  c.capture = function() {
+    var v = document.getElementById('ckr-video'), cv = document.getElementById('ckr-canvas');
+    if (!v.videoWidth) { c.camError = 'Camera is still starting. Try again in a second.'; return; }
+    navigator.geolocation.getCurrentPosition(function(p) {
+      $scope.$apply(function() {
+        var scale = Math.min(1, 1024 / v.videoWidth);
+        cv.width = v.videoWidth * scale; cv.height = v.videoHeight * scale;
+        var ctx = cv.getContext('2d');
+        ctx.drawImage(v, 0, 0, cv.width, cv.height);
+        var score = blurScore(cv);
+        var geo = {lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy};
+        c.blur = score; c.geo = geo;
+        if (score < BLUR_MIN) { c.camError = 'The photo looks blurry. Hold steady and capture again.'; return; }
+        if (geo.acc > ACC_MAX) { c.camError = 'GPS accuracy is too low (' + Math.round(geo.acc) + ' m). Move to an open area and capture again.'; return; }
+        // Stamp location and time on the picture
+        var stamp = geo.lat.toFixed(5) + ', ' + geo.lng.toFixed(5) + '  |  ' + new Date().toLocaleString();
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(0, cv.height - 34, cv.width, 34);
+        ctx.fillStyle = '#fff';
+        ctx.font = '16px sans-serif';
+        ctx.fillText(stamp, 10, cv.height - 11);
+        c.camError = '';
+        c.photo = cv.toDataURL('image/jpeg', 0.8);
+        c.stopCamera();
+      });
+    }, function() {
+      $scope.$apply(function() { c.camError = 'Location permission is required to verify the photo.'; });
+    }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+  };
+
+  // Sharpness = variance of the Laplacian on a small greyscale copy. Higher = sharper.
+  function blurScore(cv) {
+    var w = 320, h = Math.round(cv.height * w / cv.width);
+    var t = document.createElement('canvas'); t.width = w; t.height = h;
+    var x = t.getContext('2d'); x.drawImage(cv, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h), i;
+    for (i = 0; i < w * h; i++) { g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; }
+    var sum = 0, sq = 0, n = 0, yy, xx, k, l;
+    for (yy = 1; yy < h - 1; yy++) {
+      for (xx = 1; xx < w - 1; xx++) {
+        k = yy * w + xx;
+        l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - w] - g[k + w];
+        sum += l; sq += l * l; n++;
+      }
+    }
+    var mean = sum / n;
+    return sq / n - mean * mean;
+  }
+
+  // ---- Voice input (Web Speech API) ----
+  c.toggleVoice = function() {
+    if (c.listening) { rec.stop(); return; }
+    var base = c.f.description ? c.f.description + ' ' : '';
+    rec = new SR();
+    rec.lang = c.lang; rec.interimResults = true; rec.continuous = true;
+    rec.onresult = function(e) {
+      var t = '';
+      for (var i = 0; i < e.results.length; i++) { t += e.results[i][0].transcript + ' '; }
+      $scope.$apply(function() { c.f.description = (base + t).trim().substring(0, 500); });
+    };
+    rec.onerror = function() { $scope.$apply(function() { c.listening = false; c.camError = 'Voice input failed. Please allow the microphone or type instead.'; }); };
+    rec.onend = function() { $scope.$apply(function() { c.listening = false; }); };
+    c.listening = true;
+    rec.start();
+  };
+
+  // ---- Submit (UI only: nothing is saved) ----
+  c.submit = function() {
+    var e = [];
+    if (!c.f.category) e.push('Choose a category.');
+    if (!c.f.department) e.push('Choose the responsible department.');
+    if (!c.f.description || c.f.description.length < 10) e.push('Describe the problem in at least 10 characters.');
+    if (!c.f.ward) e.push('Enter the ward or area.');
+    if (!c.f.landmark) e.push('Enter a landmark or street address.');
+    if (!c.photo) e.push('Take a live photo with the geo-camera.');
+    c.errors = e;
+    if (e.length) { $window.scrollTo(0, 0); return; }
+    c.busy = true;
+    $timeout(function() {
+      for (var i = 0; i < c.cats.length; i++) { if (c.cats[i].v === c.f.category) c.catLabel = c.cats[i].l; }
+      c.ref = 'CR' + (1000000 + Math.floor(Math.random() * 8999999));
+      c.busy = false; c.done = true;
+      $window.scrollTo(0, 0);
+    }, 800);
+  };
+
+  $scope.$on('$destroy', function() { c.stopCamera(); if (rec && c.listening) rec.stop(); });
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.ckr{margin-top:20px;margin-bottom:40px}&#13;
+.ckr-geo{margin-left:12px;color:#2e9e5b}&#13;
+.ckr-media{width:100%;max-height:360px;border-radius:6px;background:#000;object-fit:contain}&#13;
+.ckr-cambar{margin-top:10px}&#13;
+.ckr-camerr{margin-top:10px}&#13;
+.ckr-badges .label{display:inline-block;margin:10px 6px 0 0;padding:6px 8px;font-size:12px}&#13;
+.ckr-check .list-group-item{color:#888}&#13;
+.ckr-check .list-group-item:before{content:'\25CB';margin-right:8px}&#13;
+.ckr-check .list-group-item.ok{color:#2e9e5b;font-weight:600}&#13;
+.ckr-check .list-group-item.ok:before{content:'\2714'}&#13;
+.ckr-done{text-align:center;max-width:560px;margin:40px auto}&#13;
+.ckr-tick{width:72px;height:72px;line-height:72px;border-radius:50%;background:#2e9e5b;color:#fff;font-size:38px;margin:0 auto 12px}&#13;
+.ckr-demo{margin-top:16px}&#13;
+.ckr-mic{width:56px;height:56px;border-radius:50%;border:none;background:#0b6e75;color:#fff;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);vertical-align:middle}&#13;
+.ckr-mic.listening{background:#d9534f;animation:ckrpulse 1.2s infinite}&#13;
+.ckr-micmsg{margin-left:12px}&#13;
+@keyframes ckrpulse{0%{box-shadow:0 0 0 0 rgba(217,83,79,.6)}100%{box-shadow:0 0 0 16px rgba(217,83,79,0)}}&#13;
+@media (min-width:992px){.ckr-side{position:sticky;top:20px}}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>ck-report-issue</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>CK Report Issue</name>
+        <option_schema/>
+        <public>false</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  /* populate the 'data' object */
+  /* e.g., data.table = $sp.getValue('table'); */
+
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-07 09:07:09</sys_created_on>
+        <sys_id>7348f4cd884113107f44504ccec6bbb6</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>CK Report Issue</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_widget_7348f4cd884113107f44504ccec6bbb6</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-07 09:12:35</sys_updated_on>
+        <template><![CDATA[<div class='container ckr'>
+
+ <div ng-if='!c.done'>
+  <a href='?id=ck_home'>&larr; Back to dashboard</a>
+  <h2>Report an issue</h2>
+  <p class='text-muted'>Tell us what is wrong and where. A live photo with your location is required so we can verify the report.</p>
+
+  <div class='alert alert-danger' ng-if='c.errors.length'>
+   <strong>Please fix the following:</strong>
+   <ul><li ng-repeat='e in c.errors'>{{e}}</li></ul>
+  </div>
+
+  <div class='row'>
+   <div class='col-md-8'>
+
+    <div class='panel panel-default'>
+     <div class='panel-heading'><strong>1. Issue details</strong></div>
+     <div class='panel-body'>
+      <div class='row'>
+       <div class='col-sm-6 form-group'>
+        <label>Category *</label>
+        <select class='form-control' ng-model='c.f.category' ng-change='c.onCategory()' ng-options='k.v as k.l for k in c.cats'>
+         <option value=''>Select category</option>
+        </select>
+       </div>
+       <div class='col-sm-6 form-group'>
+        <label>Responsible department *</label>
+        <select class='form-control' ng-model='c.f.department' ng-options='d for d in c.depts'>
+         <option value=''>Select department</option>
+        </select>
+        <small class='text-muted' ng-if='c.autoDept'>Suggested from the category. You can change it.</small>
+       </div>
+      </div>
+
+      <div class='form-group'>
+       <label>Urgency</label><br/>
+       <label class='radio-inline'><input type='radio' ng-model='c.f.urgency' value='normal'> Normal</label>
+       <label class='radio-inline'><input type='radio' ng-model='c.f.urgency' value='high'> High</label>
+       <label class='radio-inline'><input type='radio' ng-model='c.f.urgency' value='emergency'> Emergency</label>
+      </div>
+
+      <div class='form-group'>
+       <label>Describe the problem *</label>
+       <textarea class='form-control' rows='5' maxlength='500' ng-model='c.f.description' placeholder='For example: Large pothole near the school gate. Two-wheelers are skidding.'></textarea>
+       <small class='text-muted'>{{c.f.description.length || 0}} / 500</small>
+      </div>
+
+      <div class='form-group' ng-if='c.voiceOk'>
+       <label>Or speak your report</label><br/>
+       <button type='button' class='ckr-mic' ng-class='{listening: c.listening}' ng-click='c.toggleVoice()' title='Tap to speak'>
+        <svg viewBox='0 0 24 24' width='26' height='26' fill='currentColor'><path d='M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z'/></svg>
+       </button>
+       <span class='text-muted ckr-micmsg'>{{c.listening ? 'Listening... tap again to stop' : 'Tap the mic and speak'}}</span>
+      </div>
+     </div>
+    </div>
+
+    <div class='panel panel-default'>
+     <div class='panel-heading'><strong>2. Where is the issue?</strong></div>
+     <div class='panel-body'>
+      <div class='row'>
+       <div class='col-sm-6 form-group'>
+        <label>Ward / area *</label>
+        <input class='form-control' ng-model='c.f.ward' placeholder='e.g. Ward 12, Malviya Nagar'>
+       </div>
+       <div class='col-sm-6 form-group'>
+        <label>Zip code</label>
+        <input class='form-control' ng-model='c.f.zip' maxlength='6' placeholder='e.g. 302017'>
+       </div>
+      </div>
+      <div class='form-group'>
+       <label>Landmark / street address *</label>
+       <input class='form-control' ng-model='c.f.landmark' placeholder='e.g. Opposite Government School, 3rd Cross'>
+      </div>
+      <button type='button' class='btn btn-default' ng-click='c.locate()'>Use my current location</button>
+      <span class='ckr-geo' ng-if='c.geo'>
+       &#10003; {{c.geo.lat | number:5}}, {{c.geo.lng | number:5}} (accuracy {{c.geo.acc | number:0}} m)
+      </span>
+     </div>
+    </div>
+
+    <div class='panel panel-default'>
+     <div class='panel-heading'><strong>3. Geo-camera photo *</strong></div>
+     <div class='panel-body'>
+      <p class='text-muted'>Only a live photo is accepted. Your location and the time are stamped on the picture.</p>
+      <video id='ckr-video' autoplay playsinline muted class='ckr-media' ng-show='c.camOn'></video>
+      <canvas id='ckr-canvas' style='display:none'></canvas>
+      <img ng-if='c.photo' ng-src='{{c.photo}}' class='ckr-media'/>
+      <div class='ckr-cambar'>
+       <button type='button' class='btn btn-default' ng-click='c.startCamera()' ng-hide='c.camOn'>{{c.photo ? 'Retake photo' : 'Open camera'}}</button>
+       <button type='button' class='btn btn-primary' ng-click='c.capture()' ng-show='c.camOn'>Capture photo</button>
+       <button type='button' class='btn btn-link' ng-click='c.stopCamera()' ng-show='c.camOn'>Cancel</button>
+      </div>
+      <div class='alert alert-warning ckr-camerr' ng-if='c.camError'>{{c.camError}}</div>
+      <div class='ckr-badges' ng-if='c.photo'>
+       <span class='label label-success'>Photo is sharp (score {{c.blur | number:0}})</span>
+       <span class='label label-success'>Location locked ({{c.geo.acc | number:0}} m)</span>
+       <span class='label label-success'>Time stamped</span>
+      </div>
+     </div>
+    </div>
+
+    <button type='button' class='btn btn-success btn-lg btn-block' ng-click='c.submit()' ng-disabled='c.busy'>
+     {{c.busy ? 'Submitting...' : 'Submit report'}}
+    </button>
+   </div>
+
+   <div class='col-md-4'>
+    <div class='panel panel-info ckr-side'>
+     <div class='panel-heading'><strong>Your report checklist</strong></div>
+     <ul class='list-group ckr-check'>
+      <li class='list-group-item' ng-class='{ok: c.f.category && c.f.department}'>Category and department</li>
+      <li class='list-group-item' ng-class='{ok: c.f.description.length >= 10}'>Description (10+ characters)</li>
+      <li class='list-group-item' ng-class='{ok: c.f.ward && c.f.landmark}'>Ward and landmark</li>
+      <li class='list-group-item' ng-class='{ok: c.photo}'>Verified live photo with location</li>
+     </ul>
+     <div class='panel-body text-muted'>
+      <small>Blurry photos or poor GPS are rejected on the spot, so staff only receive verified reports.</small>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <div ng-if='c.done' class='ckr-done'>
+  <div class='ckr-tick'>&#10003;</div>
+  <h2>Report submitted</h2>
+  <p>Your reference number is <strong>{{c.ref}}</strong>.</p>
+  <div class='well text-left'>
+   <p><strong>Category:</strong> {{c.catLabel}}</p>
+   <p><strong>Department:</strong> {{c.f.department}}</p>
+   <p><strong>Urgency:</strong> {{c.f.urgency}}</p>
+   <p><strong>Area:</strong> {{c.f.ward}}, {{c.f.landmark}}</p>
+   <p><strong>Description:</strong> {{c.f.description}}</p>
+  </div>
+  <a class='btn btn-primary btn-lg' href='?id=ck_home'>Back to dashboard</a>
+  <button type='button' class='btn btn-default btn-lg' ng-click='c.reset()'>Report another issue</button>
+  <p class='text-muted ckr-demo'>Demo screen: nothing has been saved yet.</p>
+ </div>
+
+</div>]]></template>
+    </sp_widget>
+</record_update>

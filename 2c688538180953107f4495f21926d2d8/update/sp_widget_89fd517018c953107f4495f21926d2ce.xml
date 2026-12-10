@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $window, $timeout) {
+  var c = this;
+  c.f = {user: '', pass: ''};
+  c.busy = false;
+  c.error = '';
+
+  c.login = function() {
+    if (!c.f.user || !c.f.pass) { c.error = 'Please enter your user ID and password.'; return; }
+    c.busy = true;
+    c.error = '';
+
+    var body = 'sys_action=sysverb_login' +
+      '&user_name=' + encodeURIComponent(c.f.user) +
+      '&user_password=' + encodeURIComponent(c.f.pass);
+
+    $window.fetch('/login.do', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: body
+    }).then(function(r) {
+      // A failed login ends up back on a login URL; a successful one lands elsewhere
+      var failed = r.url.indexOf('login') > -1;
+      $timeout(function() {
+        if (failed) {
+          c.busy = false;
+          c.error = 'Invalid user ID or password. Please try again.';
+        } else {
+          $window.location.href = c.data.home;   // go to the dashboard
+        }
+      });
+    }).catch(function() {
+      $timeout(function() {
+        c.busy = false;
+        c.error = 'Could not reach the server. Please try again.';
+      });
+    });
+  };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.ckl-wrap{display:flex;justify-content:center;padding:40px 15px}&#13;
+.ckl-card{width:100%;max-width:420px;background:#fff;border-radius:10px;padding:30px;box-shadow:0 2px 12px rgba(0,0,0,.15);border-top:6px solid #0b6e75}&#13;
+.ckl-brand{color:#0b6e75;font-size:22px;font-weight:700;margin-bottom:6px}&#13;
+.ckl-card h3{margin-top:0}&#13;
+.ckl-card .btn-block{margin-top:10px}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>ck-login</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>CK Login</name>
+        <option_schema/>
+        <public>true</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  var suffix = 'ck';
+  try { suffix = $sp.getPortalRecord().getValue('url_suffix') || 'ck'; } catch (e) {}
+  data.home = '/' + suffix + '?id=ck_home';
+  data.loggedIn = gs.isLoggedIn();
+  data.name = gs.getUserDisplayName();
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 17:13:03</sys_created_on>
+        <sys_id>89fd517018c953107f4495f21926d2ce</sys_id>
+        <sys_mod_count>3</sys_mod_count>
+        <sys_name>CK Login</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_widget_89fd517018c953107f4495f21926d2ce</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-07 08:48:39</sys_updated_on>
+        <template><![CDATA[<div class='ckl-wrap'>
+ <div class='ckl-card'>
+  <div class='ckl-brand'>CityKonnect</div>
+
+  <div ng-if='data.loggedIn'>
+   <h3>You are already signed in</h3>
+   <p class='text-muted'>Signed in as {{data.name}}.</p>
+   <a class='btn btn-primary btn-lg btn-block' ng-href='{{data.home}}'>Go to my dashboard</a>
+   <a class='btn btn-default btn-lg btn-block' href='/logout.do'>Log out</a>
+  </div>
+
+  <div ng-if='!data.loggedIn'>
+   <h3>Citizen Login</h3>
+   <p class='text-muted'>Sign in to report and track civic issues.</p>
+
+   <div class='alert alert-danger' ng-if='c.error'>{{c.error}}</div>
+
+   <form ng-submit='c.login()'>
+    <div class='form-group'>
+     <label for='ckl-user'>User ID</label>
+     <input id='ckl-user' class='form-control input-lg' ng-model='c.f.user' autocomplete='username'>
+    </div>
+    <div class='form-group'>
+     <label for='ckl-pass'>Password</label>
+     <input id='ckl-pass' class='form-control input-lg' type='password' ng-model='c.f.pass' autocomplete='current-password'>
+    </div>
+    <button type='submit' class='btn btn-primary btn-lg btn-block' ng-disabled='c.busy'>
+     {{c.busy ? 'Signing in...' : 'Login'}}
+    </button>
+   </form>
+  </div>
+ </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>

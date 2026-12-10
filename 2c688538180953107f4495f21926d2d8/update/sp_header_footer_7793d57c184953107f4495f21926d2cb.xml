@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_header_footer">
+    <sp_header_footer action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $document) {
+  var c = this;
+  c.menu = 0;                      // 0 = nothing open, 1 = bell, 2 = profile
+  c.items = c.data.items || [];
+
+  c.unread = function() {
+    var n = 0;
+    c.items.forEach(function(i) { if (!i.read) n++; });
+    return n;
+  };
+  c.toggle = function(which, $event) {
+    $event.stopPropagation();
+    c.menu = (c.menu === which) ? 0 : which;
+  };
+  c.read = function(i) { i.read = true; };
+  c.readAll = function() { c.items.forEach(function(i) { i.read = true; }); };
+
+  function closeAll() { $scope.$apply(function() { c.menu = 0; }); }
+  $document.on('click', closeAll);
+  $scope.$on('$destroy', function() { $document.off('click', closeAll); });
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.ck-nav{background:#0b6e75;color:#fff;padding:8px 20px;margin:0;border-radius:0;border:none}&#13;
+.ck-nav a{color:#fff}&#13;
+.ck-bar{display:flex;align-items:center;justify-content:space-between}&#13;
+.ck-brand{font-size:22px;font-weight:700;text-decoration:none}&#13;
+.ck-loginlink{font-weight:600}&#13;
+.ck-right{display:flex;align-items:center;gap:14px}&#13;
+/* Push the logo and the icons to the far corners */&#13;
+.ck-bar:before,.ck-bar:after{content:none;display:none}&#13;
+.ck-bar{width:100%;padding:0 24px;margin:0}&#13;
+.ck-nav .container-fluid{padding-left:0;padding-right:0}&#13;
+&#13;
+/* Bell */&#13;
+.ck-bell-wrap{position:relative;padding-bottom:8px;margin-bottom:-8px}&#13;
+.ck-bell{position:relative;width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}&#13;
+.ck-bell:hover{background:rgba(255,255,255,.28)}&#13;
+.ck-dot{position:absolute;top:7px;right:8px;width:11px;height:11px;border-radius:50%;background:#e53935;border:2px solid #0b6e75}&#13;
+&#13;
+/* Popups (shared) */&#13;
+.ck-pop,.ck-menu{display:none;position:absolute;right:0;top:100%;z-index:1000;padding-top:6px}&#13;
+.ck-bell-wrap.open .ck-pop{display:block}&#13;
+.ck-profile:hover .ck-menu,.ck-profile.open .ck-menu{display:block}&#13;
+.ck-pop-card,.ck-menu-card{background:#fff;color:#222;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);overflow:hidden}&#13;
+.ck-pop-card{width:340px}&#13;
+.ck-menu-card{width:300px}&#13;
+&#13;
+/* Notification panel */&#13;
+.ck-notif-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #eee}&#13;
+.ck-newcount{background:#e53935;color:#fff;font-size:11px;border-radius:10px;padding:2px 8px}&#13;
+.ck-link{margin-left:auto;background:none;border:none;color:#0b6e75;font-size:13px;cursor:pointer;padding:0}&#13;
+.ck-notif-list{max-height:360px;overflow-y:auto}&#13;
+.ck-notif{padding:12px 16px;border-bottom:1px solid #f0f0f0;cursor:pointer}&#13;
+.ck-notif:hover{background:#f7f7f7}&#13;
+.ck-notif.unread{background:#eaf6f7}&#13;
+.ck-notif.unread .ck-notif-msg{font-weight:600}&#13;
+.ck-notif-msg{color:#222;font-size:14px;margin-top:4px}&#13;
+.ck-notif-time{color:#888;font-size:12px;margin-top:4px}&#13;
+.ck-badge{font-size:11px;border-radius:4px;padding:2px 6px;color:#fff;background:#777}&#13;
+.ck-badge.field_worker{background:#3b82f6}&#13;
+.ck-badge.management{background:#7c4dff}&#13;
+.ck-badge.system{background:#0b6e75}&#13;
+.ck-empty{padding:24px;text-align:center;color:#888}&#13;
+&#13;
+/* Profile */&#13;
+.ck-profile{position:relative;padding-bottom:8px;margin-bottom:-8px}&#13;
+.ck-avatar{width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:#e8f4f5;color:#0b6e75;font-weight:700;font-size:15px;padding:0;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center}&#13;
+.ck-avatar img{width:100%;height:100%;object-fit:cover}&#13;
+.ck-avatar-lg{width:56px;height:56px;font-size:20px;border:none;cursor:default;flex:none}&#13;
+.ck-menu-top{display:flex;align-items:center;padding:18px;gap:14px;border-bottom:1px solid #eee}&#13;
+.ck-menu-info{min-width:0}&#13;
+.ck-menu-name{font-size:16px;font-weight:700;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}&#13;
+.ck-menu-email{font-size:13px;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}&#13;
+.ck-nav .ck-logout{display:block;padding:14px 18px;color:#c0392b;font-weight:600;text-decoration:none}&#13;
+.ck-nav .ck-logout:hover{background:#f6f6f6}&#13;
+&#13;
+@media (max-width:480px){&#13;
+ .ck-pop-card{width:290px}&#13;
+ .ck-menu-card{width:260px}&#13;
+ .ck-pop{right:-60px}&#13;
+}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>ck-header</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>CK Header</name>
+        <option_schema/>
+        <public>true</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  var DEMO = true;   // demo notifications. Set to false later to read the real table
+  var T_NOTIF = 'x_xxxx_citykonnect_civic_notification';
+
+  data.loggedIn = gs.isLoggedIn();
+  data.name = gs.getUserDisplayName();
+  data.email = '';
+  data.initials = '';
+  data.photo = '';
+  data.items = [];
+
+  if (!data.loggedIn) return;
+
+  var u = new GlideRecord('sys_user');
+  if (u.get(gs.getUserID())) {
+    data.email = u.getValue('email') || '';
+    var f = (u.getValue('first_name') || '').charAt(0);
+    var l = (u.getValue('last_name') || '').charAt(0);
+    data.initials = (f + l).toUpperCase() || data.name.charAt(0).toUpperCase();
+
+    var a = new GlideRecord('sys_attachment');
+    a.addQuery('table_name', 'ZZ_YYsys_user');
+    a.addQuery('table_sys_id', u.getUniqueValue());
+    a.orderByDesc('sys_created_on');
+    a.setLimit(1);
+    a.query();
+    if (a.next()) data.photo = '/sys_attachment.do?sys_id=' + a.getUniqueValue();
+  }
+
+  if (DEMO) {
+    data.items = [
+      {msg: 'Your issue CR0001012 is now: In progress.', sender: 'Field team', senderValue: 'field_worker', time: '10 min ago', read: false},
+      {msg: 'Crew will arrive tomorrow morning to fix the pothole.', sender: 'Management', senderValue: 'management', time: '2 hours ago', read: false},
+      {msg: 'Water supply will be off in Ward 12 on 9 Dec, 10 am to 2 pm.', sender: 'System', senderValue: 'system', time: '1 day ago', read: true}
+    ];
+  } else {
+    var gr = new GlideRecord(T_NOTIF);
+    gr.addQuery('u_recipient', gs.getUserID());
+    gr.orderByDesc('sys_created_on');
+    gr.setLimit(15);
+    gr.query();
+    while (gr.next()) {
+      data.items.push({
+        msg: gr.getValue('u_message'),
+        sender: gr.u_sender_type.getDisplayValue(),
+        senderValue: gr.getValue('u_sender_type'),
+        time: gr.sys_created_on.getDisplayValue(),
+        read: gr.getValue('u_read') === '1'
+      });
+    }
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <static>false</static>
+        <sys_class_name>sp_header_footer</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:27:51</sys_created_on>
+        <sys_id>7793d57c184953107f4495f21926d2cb</sys_id>
+        <sys_mod_count>2</sys_mod_count>
+        <sys_name>CK Header</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_header_footer_7793d57c184953107f4495f21926d2cb</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-07 10:47:53</sys_updated_on>
+        <template><![CDATA[<nav class='navbar ck-nav'>
+ <div class='container-fluid ck-bar'>
+
+  <a class='ck-brand' href='?id=ck_home'>CityKonnect</a>
+
+  <div class='ck-user'>
+   <a ng-if='!data.loggedIn' href='?id=ck_login' class='ck-loginlink'>Login</a>
+
+   <div ng-if='data.loggedIn' class='ck-right'>
+
+    <!-- Notifications bell -->
+    <div class='ck-bell-wrap' ng-class='{open: c.menu === 1}'>
+     <button type='button' class='ck-bell' ng-click='c.toggle(1, $event)' title='Notifications'>
+      <svg viewBox='0 0 24 24' width='24' height='24' fill='currentColor'><path d='M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.91V4a1 1 0 0 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z'/></svg>
+      <span class='ck-dot' ng-if='c.unread() > 0'></span>
+     </button>
+
+     <div class='ck-pop' ng-click='$event.stopPropagation()'>
+      <div class='ck-pop-card'>
+       <div class='ck-notif-head'>
+        <strong>Notifications</strong>
+        <span class='ck-newcount' ng-if='c.unread() > 0'>{{c.unread()}} new</span>
+        <button type='button' class='ck-link' ng-click='c.readAll()' ng-if='c.unread() > 0'>Mark all as read</button>
+       </div>
+       <div class='ck-notif-list'>
+        <div class='ck-empty' ng-if='!c.items.length'>No notifications yet.</div>
+        <div class='ck-notif' ng-repeat='n in c.items' ng-class='{unread: !n.read}' ng-click='c.read(n)'>
+         <span class='ck-badge' ng-class='n.senderValue'>{{n.sender}}</span>
+         <div class='ck-notif-msg'>{{n.msg}}</div>
+         <div class='ck-notif-time'>{{n.time}}</div>
+        </div>
+       </div>
+      </div>
+     </div>
+    </div>
+
+    <!-- Profile -->
+    <div class='ck-profile' ng-class='{open: c.menu === 2}'>
+     <button type='button' class='ck-avatar' ng-click='c.toggle(2, $event)' title='Account'>
+      <img ng-if='data.photo' ng-src='{{data.photo}}' alt=''/>
+      <span ng-if='!data.photo'>{{data.initials}}</span>
+     </button>
+
+     <div class='ck-menu' ng-click='$event.stopPropagation()'>
+      <div class='ck-menu-card'>
+       <div class='ck-menu-top'>
+        <div class='ck-avatar ck-avatar-lg'>
+         <img ng-if='data.photo' ng-src='{{data.photo}}' alt=''/>
+         <span ng-if='!data.photo'>{{data.initials}}</span>
+        </div>
+        <div class='ck-menu-info'>
+         <div class='ck-menu-name'>{{data.name}}</div>
+         <div class='ck-menu-email'>{{data.email || 'No email on file'}}</div>
+        </div>
+       </div>
+       <a class='ck-logout' href='/logout.do'>Logout</a>
+      </div>
+     </div>
+    </div>
+
+   </div>
+  </div>
+
+ </div>
+</nav>]]></template>
+    </sp_header_footer>
+</record_update>

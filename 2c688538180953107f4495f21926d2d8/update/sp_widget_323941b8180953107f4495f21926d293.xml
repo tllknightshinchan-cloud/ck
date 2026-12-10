@@ -1,0 +1,713 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($timeout, $window) {
+  var c = this;
+  c.view = 0;            // 0 = dashboard, 1 = issue list, 2 = issue details, 3 = live status
+  c.prev = 0;
+  c.sel = null;
+  c.rows = [];
+  c.modal = null;
+  c.track = null;
+  c.toast = '';
+  c.titles = {all: 'All issues', open: 'Open issues', prog: 'In progress issues', done: 'Resolved issues'};
+
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtNow() {
+    var d = new Date(), h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + pad(m) + ' ' + ap;
+  }
+
+  // Recalculates the numbers on the four dashboard cards
+  function recount() {
+    var n = {all: 0, open: 0, prog: 0, done: 0};
+    (c.data.issues || []).forEach(function(i) { n.all++; n[i.group]++; });
+    (c.data.stats || []).forEach(function(s) { s.value = n[s.key]; });
+  }
+
+  // Feedback given: issue becomes Closed in the list, details form and live status
+  function markClosed(i) {
+    i.status = 'Closed';
+    i.group = 'done';
+    var tl = i.timeline || [];
+    for (var k = 0; k < tl.length - 1; k++) { tl[k].state = 'done'; tl[k].link = 'done'; }
+    if (tl.length) {
+      var last = tl[tl.length - 1];
+      last.state = 'current';
+      last.link = 'pending';
+      last.date = fmtNow();
+      last.detail = 'The complaint was closed after your feedback.';
+    }
+    recount();
+  }
+
+  // Direct escalation: issue rolls back to management
+  function markEscalated(i, reason) {
+    var tl = (i.timeline || []).slice(0, 3);          // keep Registered, Verified, Assigned
+    tl.forEach(function(t) { t.state = 'done'; t.link = 'done'; });
+    tl.push({label: 'Escalated to management', state: 'current', link: 'pending', date: fmtNow(),
+      detail: 'You escalated this issue directly to the Oversight Department. Reason: ' + reason});
+    tl.push({label: 'Work in progress', state: 'pending', link: 'pending', date: '',
+      detail: 'Waiting for management to re-assign the issue and restart the work.'});
+    tl.push({label: 'Resolved', state: 'pending', link: 'pending', date: '',
+      detail: 'Waiting for the issue to be resolved again.'});
+    tl.push({label: 'Closed', state: 'pending', link: 'pending', date: '',
+      detail: 'Closes once you confirm the resolution or give feedback.'});
+    i.timeline = tl;
+    i.status = 'Escalated';
+    i.group = 'prog';
+    i.resolved = '';
+    i.assignedTo = 'Oversight Department (Management)';
+    i.special = 'You escalated this issue directly to the Oversight Department. It is back with management for review.';
+    recount();
+  }
+
+  function top() { $window.scrollTo(0, 0); }
+  function show(msg) {
+    c.toast = msg;
+    $timeout(function() { c.toast = ''; }, 4000);
+  }
+
+  c.openList = function(key) {
+    c.title = c.titles[key];
+    c.isAll = key === 'all';
+    c.isDone = key === 'done';
+    c.rows = (c.data.issues || []).filter(function(i) { return key === 'all' || i.group === key; });
+    c.view = 1;
+    top();
+  };
+
+  c.openIssue = function(i) {
+    c.prev = c.view;
+    c.sel = i;
+    c.view = 2;
+    top();
+  };
+
+  c.goHome = function() { c.view = 0; top(); };
+  c.back = function() { c.view = (c.prev === 1) ? 1 : 0; top(); };
+
+  // ---- Check live status ----
+  c.openTrack = function() { c.track = {id: '', error: ''}; };
+  c.closeTrack = function() { c.track = null; };
+  c.findIssue = function() {
+    var id = (c.track.id || '').replace(/\s/g, '').toUpperCase();
+    if (!id) { c.track.error = 'Please enter your complaint ID.'; return; }
+    var found = null;
+    (c.data.issues || []).forEach(function(i) { if (i.id.toUpperCase() === id) found = i; });
+    if (!found) { c.track.error = 'No complaint with this ID was found in your account. Please check the ID and try again.'; return; }
+    c.track = null;
+    c.prev = 0;
+    c.sel = found;
+    c.view = 3;
+    top();
+  };
+
+  // ---- Feedback and escalation popups ----
+  c.openFeedback = function(i, $event) {
+    $event.stopPropagation();
+    c.modal = {
+      type: 'feedback', issue: i, title: 'Write your feedback',
+      placeholder: 'Tell us how the issue was handled...', button: 'Submit feedback', text: '', error: ''
+    };
+  };
+
+  c.openEscalate = function(i, $event) {
+    $event.stopPropagation();
+    c.modal = {
+      type: 'escalate', issue: i, title: 'Reason of escalation',
+      placeholder: 'Explain why you want to escalate this issue...', button: 'Escalate', text: '', error: ''
+    };
+  };
+
+  c.closeModal = function() { c.modal = null; };
+
+  c.submitModal = function() {
+    var m = c.modal;
+    if (!m.text || m.text.trim().length < 5) { m.error = 'Please write at least 5 characters.'; return; }
+    if (m.type === 'feedback') {
+      m.issue.feedbackGiven = true;
+      m.issue.feedbackText = m.text.trim();
+      markClosed(m.issue);
+      show('Thank you! Your feedback was submitted and ' + m.issue.id + ' is now closed.');
+    } else {
+      m.issue.escalated = true;
+      m.issue.escalationReason = m.text.trim();
+      markEscalated(m.issue, m.text.trim());
+      // It is no longer resolved, so take it out of the Resolved list
+      if (c.view === 1 && c.isDone) {
+        c.rows = c.rows.filter(function(r) { return r !== m.issue; });
+      }
+      show(m.issue.id + ' was escalated. Its status is back with management.');
+    }
+    c.modal = null;
+  };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.ckd{margin-top:20px;margin-bottom:40px}&#13;
+.ckd-welcome{text-align:center;padding:60px 0}&#13;
+.ckd-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px}&#13;
+.ckd-actions{display:flex;gap:10px;flex-wrap:wrap}&#13;
+.ckd-live{border:2px solid #0b6e75;color:#0b6e75;background:#fff}&#13;
+.ckd-live:hover{background:#0b6e75;color:#fff}&#13;
+&#13;
+.ckd-card{background:#fff;border-radius:8px;padding:18px;margin-bottom:20px;border-left:6px solid #0b6e75;box-shadow:0 1px 4px rgba(0,0,0,.12)}&#13;
+.ckd-card.c-open{border-color:#f5a623}&#13;
+.ckd-card.c-prog{border-color:#3b82f6}&#13;
+.ckd-card.c-done{border-color:#2e9e5b}&#13;
+.ckd-num{font-size:34px;font-weight:700;line-height:1}&#13;
+.ckd-lbl{color:#666;margin-top:6px}&#13;
+.ckd-click{cursor:pointer}&#13;
+.ckd-card.ckd-click:hover{box-shadow:0 4px 12px rgba(0,0,0,.2);transform:translateY(-2px);transition:all .15s}&#13;
+&#13;
+.ckd-bar{display:flex;align-items:center;margin-bottom:10px}&#13;
+.ckd-bar &gt; span:first-child{width:130px;font-size:13px}&#13;
+.ckd-track{flex:1;height:10px;background:#eee;border-radius:5px;margin:0 10px}&#13;
+.ckd-fill{height:10px;background:#0b6e75;border-radius:5px}&#13;
+.ckd-count{width:24px;text-align:right}&#13;
+&#13;
+.ckd-pill{display:inline-block;padding:3px 9px;border-radius:10px;font-size:12px;font-weight:600;color:#fff;background:#777}&#13;
+.ckd-pill.g-open{background:#f5a623}&#13;
+.ckd-pill.g-prog{background:#3b82f6}&#13;
+.ckd-pill.g-done{background:#2e9e5b}&#13;
+.ckd-pill-lg{font-size:14px;padding:5px 12px;vertical-align:middle;margin-left:8px}&#13;
+&#13;
+.ckd-table{table-layout:fixed;min-width:760px;margin-bottom:0}&#13;
+.ckd-w-id{width:130px}&#13;
+.ckd-w-dept{width:230px}&#13;
+.ckd-w-status{width:120px}&#13;
+.ckd-w-act{width:290px}&#13;
+.ckd-oneline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}&#13;
+.ckd-table tbody tr:hover{background:#eef7f8}&#13;
+&#13;
+.ckd input[readonly],.ckd textarea[readonly]{background:#f7f7f7;cursor:default}&#13;
+&#13;
+.ckd-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:center;justify-content:center;padding:15px}&#13;
+.ckd-modal{background:#fff;border-radius:10px;padding:22px;width:100%;max-width:420px;box-shadow:0 8px 30px rgba(0,0,0,.35)}&#13;
+.ckd-modal h4{margin-top:0;font-weight:700}&#13;
+.ckd-modal-btns{text-align:right;margin-top:14px}&#13;
+.ckd-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2100;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:90%}&#13;
+&#13;
+/* Live status summary strip */&#13;
+.ckd-sum{display:flex;flex-wrap:wrap;gap:24px}&#13;
+.ckd-sum &gt; div{min-width:150px}&#13;
+.ckd-sum small{display:block;color:#888;margin-bottom:2px}&#13;
+&#13;
+/* Live status timeline (Amazon style) */&#13;
+.ckt{list-style:none;margin:0;padding:6px 0 0 4px}&#13;
+.ckt li{position:relative;padding:0 0 30px 46px;min-height:50px}&#13;
+.ckt li:last-child{padding-bottom:0}&#13;
+.ckt li:before{content:'';position:absolute;left:11px;top:26px;bottom:-2px;width:2px;background:#2e9e5b}&#13;
+.ckt li:last-child:before{display:none}&#13;
+.ckt li.l-pending:before{background:none;width:0;border-left:2px dotted #bbb}&#13;
+.ckt-box{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:4px;background:#2e9e5b;color:#fff;text-align:center;line-height:24px;font-size:16px;font-weight:700}&#13;
+.ckt li.s-pending .ckt-box{background:#fff;border:2px solid #bbb}&#13;
+.ckt-label{font-size:17px;color:#222;line-height:24px}&#13;
+.ckt li.s-current .ckt-label{font-weight:700}&#13;
+.ckt li.s-pending .ckt-label{color:#888}&#13;
+.ckt-date{color:#2e9e5b;font-size:13px;font-weight:600;margin-top:2px}&#13;
+.ckt li.s-pending .ckt-date{color:#888;font-weight:400}&#13;
+.ckt-detail{color:#555;font-size:13px;margin-top:2px}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>ck-dashboard</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>CK Dashboard</name>
+        <option_schema/>
+        <public>true</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  var DEMO = true;   // demo issues. Set to false later to read real records
+  var T_REQ = 'x_xxxx_citykonnect_civic_request';
+  var T_HIST = 'x_xxxx_citykonnect_status_history';
+
+  data.loggedIn = gs.isLoggedIn();
+  data.firstName = gs.getUser().getFirstName() || gs.getUserDisplayName();
+  data.issues = []; data.stats = []; data.cats = []; data.recent = [];
+  if (!data.loggedIn) return;
+
+  var CAT_LABEL = {roads: 'Roads & Potholes', streetlight: 'Streetlight', sanitation: 'Sanitation & Drains',
+    waste: 'Waste Management', water: 'Water Supply', infrastructure: 'Public Infrastructure', other: 'Other'};
+  var DEPT = {roads: 'Roads & Public Works Department', streetlight: 'Electricity Department',
+    sanitation: 'Sanitation Department', waste: 'Solid Waste Management', water: 'Water Supply Board',
+    infrastructure: 'Public Works Department', other: 'General Administration'};
+  var STATUS_LABEL = {submitted: 'Submitted', verified: 'Verified', assigned: 'Assigned', in_progress: 'In progress',
+    resolved: 'Resolved', closed: 'Closed', reopened: 'Reopened', escalated: 'Escalated'};
+  var GROUP = {submitted: 'open', verified: 'open', reopened: 'open',
+    assigned: 'prog', in_progress: 'prog', escalated: 'prog', resolved: 'done', closed: 'done'};
+
+  // Position of each status on the timeline
+  var IDX = {submitted: 0, verified: 1, assigned: 2, in_progress: 3, reopened: 3, escalated: 3, resolved: 4, closed: 5};
+  var STEPS = [
+    {k: 'submitted', label: 'Complaint registered',
+      detail: 'Your complaint was received through the CityKonnect portal.', wait: ''},
+    {k: 'verified', label: 'Verified',
+      detail: 'The geo-camera photo and location were verified. Report accepted.', wait: 'Waiting for photo and location verification.'},
+    {k: 'assigned', label: 'Assigned to department',
+      detail: '', wait: 'Waiting to be assigned to a department.'},
+    {k: 'in_progress', label: 'Work in progress',
+      detail: 'The field team is working on the issue at your location.', wait: 'Work has not started yet.'},
+    {k: 'resolved', label: 'Resolved',
+      detail: 'The issue was fixed and proof of resolution was uploaded.', wait: 'Waiting for the issue to be resolved.'},
+    {k: 'closed', label: 'Closed',
+      detail: 'The complaint was closed after your confirmation.', wait: 'Closes once you confirm the resolution or give feedback.'}
+  ];
+
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmt(d) {
+    var h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + pad(m) + ' ' + ap;
+  }
+  function D(a) { return new Date(a[0], a[1] - 1, a[2], a[3], a[4]); }
+
+  function add(o) {
+    var dept = o.dept || DEPT[o.cat] || 'General Administration';
+    var idx = IDX[o.st] !== undefined ? IDX[o.st] : 0;
+    var d = o.dates || {};
+
+    var timeline = STEPS.map(function(s, i) {
+      var state = i < idx ? 'done' : (i === idx ? 'current' : 'pending');
+      var detail = state === 'pending' ? s.wait : s.detail;
+      if (s.k === 'assigned' && state !== 'pending') {
+        detail = 'Assigned to ' + dept + '.' +
+          (o.by && o.by !== 'Not assigned yet' ? ' Field officer: ' + o.by + '.' : '');
+      }
+      if (s.k === 'resolved' && state !== 'pending' && o.note) detail = o.note;
+      var date = '';
+      if (state !== 'pending') date = d[s.k] || '';
+      else if (s.k === 'resolved' && o.sla) date = 'Expected by ' + o.sla;
+      return {label: s.label, detail: detail, state: state, link: i < idx ? 'done' : 'pending', date: date};
+    });
+
+    var special = '';
+    if (o.st === 'reopened') special = 'You reopened this issue. It is back with the field team.';
+    if (o.st === 'escalated') special = 'This issue was escalated directly to the Oversight Department.';
+
+    data.issues.push({
+      id: o.id,
+      category: CAT_LABEL[o.cat] || o.cat,
+      department: dept,
+      status: STATUS_LABEL[o.st] || o.st,
+      group: GROUP[o.st] || 'open',
+      shortDesc: o.short,
+      description: o.desc,
+      issued: o.issued,
+      resolved: o.resolved || '',
+      urgency: o.urg || 'Normal',
+      ward: o.ward || '', landmark: o.landmark || '', zip: o.zip || '',
+      assignedTo: o.by || 'Not assigned yet',
+      sla: o.sla || '',
+      note: o.note || '',
+      gps: o.gps || '26.85120, 75.80510',
+      photoOk: o.photoOk || 'Yes',
+      timeline: timeline,
+      special: special,
+      feedbackGiven: false,
+      escalated: false
+    });
+  }
+
+  // Demo helper: builds all the dates from the issue date (and the resolution date, if any)
+  function demo(o) {
+    var base = D(o.at), H = 3600000;
+    var res = o.res ? D(o.res) : null;
+    o.issued = fmt(base);
+    o.sla = fmt(new Date(base.getTime() + 72 * H));
+    o.resolved = res ? fmt(res) : '';
+    o.dates = {
+      submitted: fmt(base),
+      verified: fmt(new Date(base.getTime() + 120000)),
+      assigned: fmt(new Date(base.getTime() + 4 * H)),
+      in_progress: fmt(new Date(base.getTime() + 26 * H))
+    };
+    if (res) {
+      o.dates.resolved = fmt(res);
+      o.dates.closed = fmt(new Date(res.getTime() + 48 * H));
+    }
+    add(o);
+  }
+
+  if (DEMO) {
+    demo({id: 'CR0001015', cat: 'roads', st: 'verified', short: 'Deep pothole on the main road near the bus stop',
+      desc: 'A deep pothole has formed on the main road right next to the bus stop. Buses and two-wheelers have to swerve around it, which is risky during peak hours.',
+      at: [2026, 12, 6, 9, 12], urg: 'High',
+      ward: 'Ward 12, Malviya Nagar', landmark: 'Near City Bus Stop, Main Road', zip: '302017'});
+    demo({id: 'CR0001014', cat: 'waste', st: 'submitted', short: 'Garbage bins overflowing near the vegetable market',
+      desc: 'The community bins near the market have not been emptied for two days and garbage is spilling onto the road.',
+      at: [2026, 12, 6, 8, 40],
+      ward: 'Ward 8, Vaishali Nagar', landmark: 'Opposite Sabzi Mandi', zip: '302021'});
+    demo({id: 'CR0001013', cat: 'sanitation', st: 'verified', short: 'Blocked drain with sewage spilling into the lane',
+      desc: 'The drain in the lane is blocked and dirty water is overflowing into the street, causing a bad smell and mosquito breeding.',
+      at: [2026, 12, 5, 18, 30], urg: 'High',
+      ward: 'Ward 5, Mansarovar', landmark: 'Lane 4, behind the Community Hall', zip: '302020'});
+    demo({id: 'CR0001007', cat: 'water', st: 'reopened', short: 'Pipeline leak has appeared again after the repair',
+      desc: 'The water pipeline that was repaired last week is leaking again at the same spot. Water is being wasted and the road is getting damaged.',
+      at: [2026, 11, 25, 11, 5], urg: 'High', by: 'Mahesh Sharma (Field team)',
+      ward: 'Ward 12, Malviya Nagar', landmark: 'Sector 3, Park Road', zip: '302017'});
+
+    demo({id: 'CR0001012', cat: 'roads', st: 'in_progress', short: 'Large pothole near the school gate',
+      desc: 'A large pothole near the school gate is causing two-wheelers to skid, especially when children are arriving and leaving.',
+      at: [2026, 12, 4, 10, 20], urg: 'High', by: 'Ramesh Kumar (Field team)',
+      ward: 'Ward 12, Malviya Nagar', landmark: 'Opposite Government School', zip: '302017'});
+    demo({id: 'CR0001011', cat: 'streetlight', st: 'assigned', short: 'Three streetlights not working on 3rd cross',
+      desc: 'Three consecutive streetlights have been off for a week and the lane is completely dark at night.',
+      at: [2026, 12, 3, 19, 45], by: 'Suresh Meena (Field team)',
+      ward: 'Ward 9, Jagatpura', landmark: '3rd Cross, near the temple', zip: '302017'});
+    demo({id: 'CR0001010', cat: 'water', st: 'in_progress', short: 'Very low water pressure during the morning supply',
+      desc: 'The morning water supply has very low pressure and the upper floors get no water at all.',
+      at: [2026, 12, 2, 7, 10], by: 'Mahesh Sharma (Field team)',
+      ward: 'Ward 6, Raja Park', landmark: 'Block C, near the water tank', zip: '302004'});
+    demo({id: 'CR0001009', cat: 'streetlight', st: 'assigned', short: 'Street lamp not working at the park entrance',
+      desc: 'The lamp post at the park entrance has been off for several days, making the entrance unsafe after dark.',
+      at: [2026, 12, 2, 18, 50], by: 'Suresh Meena (Field team)',
+      ward: 'Ward 9, Jagatpura', landmark: 'Central Park, Gate 2', zip: '302017'});
+    demo({id: 'CR0001006', cat: 'infrastructure', st: 'escalated', short: 'Broken footbridge railing near the railway crossing',
+      desc: 'The railing of the footbridge near the railway crossing is broken and people, especially children and the elderly, are at risk of falling.',
+      at: [2026, 11, 28, 17, 15], urg: 'Emergency', by: 'Oversight Department',
+      ward: 'Ward 3, Bani Park', landmark: 'Footbridge at Railway Crossing', zip: '302016'});
+
+    demo({id: 'CR0001004', cat: 'waste', st: 'resolved', short: 'Garbage not collected for three days',
+      desc: 'Door-to-door garbage collection did not happen for three days in our lane and waste started piling up near the corner.',
+      at: [2026, 11, 26, 9, 0], res: [2026, 11, 28, 16, 45], by: 'Kailash Verma (Field team)',
+      ward: 'Ward 8, Vaishali Nagar', landmark: 'Lane 2, near the corner shop', zip: '302021',
+      note: 'The sanitation crew cleared the garbage and the collection schedule for the lane was corrected.'});
+    demo({id: 'CR0001003', cat: 'roads', st: 'resolved', short: 'Pothole on the service road filled',
+      desc: 'A pothole on the service road was damaging vehicles and filling with water whenever it rained.',
+      at: [2026, 11, 20, 10, 30], res: [2026, 11, 23, 12, 10], by: 'Ramesh Kumar (Field team)',
+      ward: 'Ward 12, Malviya Nagar', landmark: 'Service road near the petrol pump', zip: '302017',
+      note: 'The pothole was filled with asphalt and compacted. Photo proof was uploaded by the field team.'});
+    demo({id: 'CR0001002', cat: 'sanitation', st: 'resolved', short: 'Blocked drain near the temple cleared',
+      desc: 'The drain near the temple was blocked and overflowing, and the water was entering nearby shops.',
+      at: [2026, 11, 15, 8, 20], res: [2026, 11, 17, 15, 30], by: 'Dinesh Gupta (Field team)',
+      ward: 'Ward 5, Mansarovar', landmark: 'Hanuman Temple Road', zip: '302020',
+      note: 'The drain was cleaned with a jetting machine and the silt was removed.'});
+  } else {
+    var gr = new GlideRecord(T_REQ);
+    gr.addQuery('u_citizen', gs.getUserID());
+    gr.orderByDesc('sys_created_on');
+    gr.setLimit(200);
+    gr.query();
+    while (gr.next()) {
+      var st = gr.getValue('u_status');
+
+      // Step dates come from the Status History table
+      var dates = {submitted: gr.sys_created_on.getDisplayValue()};
+      var h = new GlideRecord(T_HIST);
+      h.addQuery('u_request', gr.getUniqueValue());
+      h.orderBy('sys_created_on');
+      h.query();
+      while (h.next()) {
+        var k = h.getValue('u_status');
+        if (!dates[k]) dates[k] = h.sys_created_on.getDisplayValue();
+      }
+
+      add({
+        id: gr.getValue('number'),
+        cat: gr.getValue('u_category'),
+        st: st,
+        dept: gr.assignment_group.getDisplayValue(),
+        short: gr.getValue('short_description'),
+        desc: gr.getValue('description'),
+        issued: gr.sys_created_on.getDisplayValue(),
+        resolved: GROUP[st] === 'done' ? gr.sys_updated_on.getDisplayValue() : '',
+        urg: gr.priority.getDisplayValue(),
+        ward: gr.getValue('u_ward'),
+        landmark: gr.getValue('u_address'),
+        zip: gr.getValue('u_zip_code'),
+        by: gr.assigned_to.getDisplayValue(),
+        sla: gr.u_sla_due.getDisplayValue(),
+        note: gr.getValue('u_resolution_note'),
+        gps: gr.getValue('u_latitude') ? gr.getValue('u_latitude') + ', ' + gr.getValue('u_longitude') : '',
+        photoOk: gr.getValue('u_photo_verified') === '1' ? 'Yes' : 'No',
+        dates: dates
+      });
+    }
+  }
+
+  // Counts for the four cards
+  var open = 0, prog = 0, done = 0, catCount = {};
+  data.issues.forEach(function(i) {
+    if (i.group === 'open') open++;
+    else if (i.group === 'prog') prog++;
+    else done++;
+    catCount[i.category] = (catCount[i.category] || 0) + 1;
+  });
+
+  data.stats = [
+    {key: 'all', label: 'Total issues', value: data.issues.length, cls: ''},
+    {key: 'open', label: 'Open', value: open, cls: 'c-open'},
+    {key: 'prog', label: 'In progress', value: prog, cls: 'c-prog'},
+    {key: 'done', label: 'Resolved', value: done, cls: 'c-done'}
+  ];
+
+  // Issues-by-category bars
+  var max = 1, name;
+  for (name in catCount) { if (catCount[name] > max) max = catCount[name]; }
+  for (name in catCount) {
+    data.cats.push({label: name, count: catCount[name], w: Math.round(100 * catCount[name] / max) + '%'});
+  }
+
+  data.recent = data.issues.slice(0, 3);
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 15:42:55</sys_created_on>
+        <sys_id>323941b8180953107f4495f21926d293</sys_id>
+        <sys_mod_count>5</sys_mod_count>
+        <sys_name>CK Dashboard</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_widget_323941b8180953107f4495f21926d293</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-08 15:25:03</sys_updated_on>
+        <template><![CDATA[<div class='container ckd'>
+
+ <div ng-if='!data.loggedIn' class='ckd-welcome'>
+  <h2>Report. Track. Resolved.</h2>
+  <p>One place to report civic issues and follow them until they are fixed.</p>
+  <a class='btn btn-primary btn-lg' href='?id=ck_login'>Login</a>
+ </div>
+
+ <div ng-if='data.loggedIn'>
+
+  <!-- ================= VIEW 0: DASHBOARD ================= -->
+  <div ng-if='c.view === 0'>
+   <div class='ckd-head'>
+    <div>
+     <h2>Hello, {{data.firstName}}</h2>
+     <p class='text-muted'>Here is where your reported issues stand today. Click a card to see the list.</p>
+    </div>
+    <div class='ckd-actions'>
+     <button type='button' class='btn btn-lg ckd-live' ng-click='c.openTrack()'>Check live status</button>
+     <a class='btn btn-success btn-lg' href='?id=ck_report'>+ Report an issue</a>
+    </div>
+   </div>
+
+   <div class='row'>
+    <div class='col-xs-6 col-md-3' ng-repeat='s in data.stats'>
+     <div class='ckd-card ckd-click' ng-class='s.cls' ng-click='c.openList(s.key)'>
+      <div class='ckd-num'>{{s.value}}</div>
+      <div class='ckd-lbl'>{{s.label}}</div>
+     </div>
+    </div>
+   </div>
+
+   <div class='row'>
+    <div class='col-md-5'>
+     <div class='panel panel-default'>
+      <div class='panel-heading'><strong>Issues by category</strong></div>
+      <div class='panel-body'>
+       <div ng-repeat='b in data.cats' class='ckd-bar'>
+        <span>{{b.label}}</span>
+        <div class='ckd-track'><div class='ckd-fill' ng-style='{width: b.w}'></div></div>
+        <span class='ckd-count'>{{b.count}}</span>
+       </div>
+      </div>
+     </div>
+    </div>
+    <div class='col-md-7'>
+     <div class='panel panel-default'>
+      <div class='panel-heading'><strong>Recent issues</strong></div>
+      <ul class='list-group'>
+       <li class='list-group-item ckd-click' ng-repeat='i in data.recent' ng-click='c.openIssue(i)'>
+        <span class='ckd-pill pull-right' ng-class='"g-" + i.group'>{{i.status}}</span>
+        <strong>{{i.id}}</strong> &middot; {{i.category}}<br/>
+        <small class='text-muted'>{{i.shortDesc}} &middot; {{i.issued}}</small>
+       </li>
+       <li class='list-group-item text-muted' ng-if='!data.recent.length'>You have not reported any issue yet.</li>
+      </ul>
+     </div>
+    </div>
+   </div>
+  </div>
+
+  <!-- ================= VIEW 1: ISSUE LIST ================= -->
+  <div ng-if='c.view === 1'>
+   <a href='' ng-click='c.goHome()'>&larr; Back to dashboard</a>
+   <h2>{{c.title}} <small>({{c.rows.length}})</small></h2>
+   <p class='text-muted' ng-if='!c.rows.length'>No issues in this list.</p>
+
+   <div class='panel panel-default' ng-if='c.rows.length'>
+    <div class='table-responsive'>
+     <table class='table table-hover ckd-table'>
+      <thead>
+       <tr>
+        <th class='ckd-w-id'>Complaint ID</th>
+        <th class='ckd-w-dept'>Department</th>
+        <th>Description</th>
+        <th class='ckd-w-status' ng-if='c.isAll'>Status</th>
+        <th class='ckd-w-act' ng-if='c.isDone'>Actions</th>
+       </tr>
+      </thead>
+      <tbody>
+       <tr class='ckd-click' ng-repeat='i in c.rows' ng-click='c.openIssue(i)'>
+        <td><strong>{{i.id}}</strong></td>
+        <td class='ckd-oneline'>{{i.department}}</td>
+        <td class='ckd-oneline'>{{i.shortDesc}}</td>
+        <td ng-if='c.isAll'><span class='ckd-pill' ng-class='"g-" + i.group'>{{i.status}}</span></td>
+        <td ng-if='c.isDone'>
+         <button type='button' class='btn btn-xs btn-success' ng-if='!i.feedbackGiven' ng-click='c.openFeedback(i, $event)'>Feedback</button>
+         <span class='text-success' ng-if='i.feedbackGiven'>&#10003; Feedback sent</span>
+         &nbsp;
+         <button type='button' class='btn btn-xs btn-danger' ng-if='!i.escalated' ng-click='c.openEscalate(i, $event)'>Direct escalation</button>
+         <span class='text-danger' ng-if='i.escalated'>&#10003; Escalated</span>
+        </td>
+       </tr>
+      </tbody>
+     </table>
+    </div>
+   </div>
+  </div>
+
+  <!-- ================= VIEW 2: ISSUE DETAILS ================= -->
+  <div ng-if='c.view === 2'>
+   <a href='' ng-click='c.back()'>&larr; Back</a>
+   <h2>
+    {{c.sel.id}}
+    <span class='ckd-pill ckd-pill-lg' ng-class='"g-" + c.sel.group'>{{c.sel.status}}</span>
+   </h2>
+
+   <div class='panel panel-default'>
+    <div class='panel-heading'><strong>Complaint information</strong></div>
+    <div class='panel-body'>
+     <div class='row'>
+      <div class='col-sm-6 form-group'><label>Complaint ID</label><input class='form-control' ng-model='c.sel.id' readonly></div>
+      <div class='col-sm-6 form-group'><label>Category</label><input class='form-control' ng-model='c.sel.category' readonly></div>
+     </div>
+     <div class='row'>
+      <div class='col-sm-6 form-group'><label>Department</label><input class='form-control' ng-model='c.sel.department' readonly></div>
+      <div class='col-sm-6 form-group'><label>Urgency</label><input class='form-control' ng-model='c.sel.urgency' readonly></div>
+     </div>
+     <div class='row'>
+      <div class='col-sm-6 form-group'><label>Current status</label><input class='form-control' ng-model='c.sel.status' readonly></div>
+      <div class='col-sm-6 form-group'><label>Assigned to</label><input class='form-control' ng-model='c.sel.assignedTo' readonly></div>
+     </div>
+     <div class='form-group'>
+      <label>Description</label>
+      <textarea class='form-control' rows='4' ng-model='c.sel.description' readonly></textarea>
+     </div>
+    </div>
+   </div>
+
+   <div class='panel panel-default'>
+    <div class='panel-heading'><strong>Dates</strong></div>
+    <div class='panel-body'>
+     <div class='row'>
+      <div class='col-sm-4 form-group'><label>Date of issue</label><input class='form-control' ng-model='c.sel.issued' readonly></div>
+      <div class='col-sm-4 form-group'><label>Date of resolution</label><input class='form-control' ng-value='c.sel.resolved || "Not resolved yet"' readonly></div>
+      <div class='col-sm-4 form-group'><label>Resolution due by (SLA)</label><input class='form-control' ng-model='c.sel.sla' readonly></div>
+     </div>
+    </div>
+   </div>
+
+   <div class='panel panel-default'>
+    <div class='panel-heading'><strong>Location and verification</strong></div>
+    <div class='panel-body'>
+     <div class='row'>
+      <div class='col-sm-6 form-group'><label>Ward / area</label><input class='form-control' ng-model='c.sel.ward' readonly></div>
+      <div class='col-sm-6 form-group'><label>Zip code</label><input class='form-control' ng-model='c.sel.zip' readonly></div>
+     </div>
+     <div class='form-group'><label>Landmark / street address</label><input class='form-control' ng-model='c.sel.landmark' readonly></div>
+     <div class='row'>
+      <div class='col-sm-6 form-group'><label>GPS coordinates</label><input class='form-control' ng-model='c.sel.gps' readonly></div>
+      <div class='col-sm-6 form-group'><label>Geo-camera photo verified</label><input class='form-control' ng-model='c.sel.photoOk' readonly></div>
+     </div>
+    </div>
+   </div>
+
+   <div class='panel panel-default' ng-if='c.sel.note'>
+    <div class='panel-heading'><strong>Resolution details</strong></div>
+    <div class='panel-body'>
+     <div class='form-group'>
+      <label>Resolution note</label>
+      <textarea class='form-control' rows='3' ng-model='c.sel.note' readonly></textarea>
+     </div>
+    </div>
+   </div>
+  </div>
+
+  <!-- ================= VIEW 3: LIVE STATUS ================= -->
+  <div ng-if='c.view === 3'>
+   <a href='' ng-click='c.goHome()'>&larr; Back to dashboard</a>
+   <h2>Live status of your complaint</h2>
+   <p class='text-muted'>Follow your complaint from the day it was reported until it is resolved.</p>
+
+   <div class='alert alert-warning' ng-if='c.sel.special'>{{c.sel.special}}</div>
+
+   <div class='panel panel-default'>
+    <div class='panel-body ckd-sum'>
+     <div><small>Complaint ID</small><strong>{{c.sel.id}}</strong></div>
+     <div><small>Department</small><strong>{{c.sel.department}}</strong></div>
+     <div><small>Current status</small><span class='ckd-pill' ng-class='"g-" + c.sel.group'>{{c.sel.status}}</span></div>
+     <div><small>Date of issue</small><strong>{{c.sel.issued}}</strong></div>
+     <div><small>Date of resolution</small><strong>{{c.sel.resolved || 'Not resolved yet'}}</strong></div>
+    </div>
+   </div>
+
+   <div class='panel panel-default'>
+    <div class='panel-heading'><strong>Complaint journey</strong></div>
+    <div class='panel-body'>
+     <ul class='ckt'>
+      <li ng-repeat='t in c.sel.timeline' ng-class='["s-" + t.state, "l-" + t.link]'>
+       <span class='ckt-box'><span ng-if='t.state !== "pending"'>&#10003;</span></span>
+       <div class='ckt-label'>{{t.label}}</div>
+       <div class='ckt-date' ng-if='t.date'>{{t.date}}</div>
+       <div class='ckt-detail'>{{t.detail}}</div>
+      </li>
+     </ul>
+    </div>
+   </div>
+  </div>
+
+ </div>
+
+ <!-- ================= POPUP: CHECK LIVE STATUS ================= -->
+ <div class='ckd-overlay' ng-if='c.track' ng-click='c.closeTrack()'>
+  <div class='ckd-modal' ng-click='$event.stopPropagation()'>
+   <h4>Check live status</h4>
+   <p class='text-muted'><small>Enter the complaint ID you received when you reported the issue.</small></p>
+   <div class='alert alert-danger' ng-if='c.track.error'>{{c.track.error}}</div>
+   <form ng-submit='c.findIssue()'>
+    <input class='form-control input-lg' ng-model='c.track.id' placeholder='e.g. CR0001012'>
+    <div class='ckd-modal-btns'>
+     <button type='button' class='btn btn-default' ng-click='c.closeTrack()'>Cancel</button>
+     <button type='submit' class='btn btn-primary'>Track</button>
+    </div>
+   </form>
+  </div>
+ </div>
+
+ <!-- ================= POPUP: FEEDBACK / ESCALATION ================= -->
+ <div class='ckd-overlay' ng-if='c.modal' ng-click='c.closeModal()'>
+  <div class='ckd-modal' ng-click='$event.stopPropagation()'>
+   <h4>{{c.modal.title}}</h4>
+   <p class='text-muted'><small>{{c.modal.issue.id}} &middot; {{c.modal.issue.shortDesc}}</small></p>
+   <div class='alert alert-danger' ng-if='c.modal.error'>{{c.modal.error}}</div>
+   <textarea class='form-control' rows='4' maxlength='500' ng-model='c.modal.text' placeholder='{{c.modal.placeholder}}'></textarea>
+   <div class='ckd-modal-btns'>
+    <button type='button' class='btn btn-default' ng-click='c.closeModal()'>Cancel</button>
+    <button type='button' class='btn' ng-class='c.modal.type === "feedback" ? "btn-success" : "btn-danger"' ng-click='c.submitModal()'>{{c.modal.button}}</button>
+   </div>
+  </div>
+ </div>
+
+ <div class='ckd-toast alert alert-success' ng-if='c.toast'>{{c.toast}}</div>
+
+</div>]]></template>
+    </sp_widget>
+</record_update>
