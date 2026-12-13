@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_column">
+    <sp_column action="DELETE">
+        <aria_label/>
+        <class_name/>
+        <order>4</order>
+        <semantic_tag/>
+        <size>2</size>
+        <size_lg/>
+        <size_sm/>
+        <size_xs/>
+        <sp_row display_value="1">c3471574188953107f4495f21926d202</sp_row>
+        <sys_class_name>sp_column</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:43:05</sys_created_on>
+        <sys_id>c7471574188953107f4495f21926d20d</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>4</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_column_c7471574188953107f4495f21926d20d</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:43:05</sys_updated_on>
+    </sp_column>
+    <sys_update_version action="INSERT_OR_UPDATE">
+        <action>DELETE</action>
+        <application display_value="CityKonnect">2c688538180953107f4495f21926d2d8</application>
+        <file_path/>
+        <instance_id>bf43bce9c3b81f50ec0f5385e0013171</instance_id>
+        <instance_name>sya-nov-9578-0042</instance_name>
+        <name>sp_column_c7471574188953107f4495f21926d20d</name>
+        <payload><![CDATA[<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_column"><sp_column action="INSERT_OR_UPDATE"><aria_label/><class_name/><order>4</order><semantic_tag/><size>2</size><size_lg/><size_sm/><size_xs/><sp_row display_value="1">c3471574188953107f4495f21926d202</sp_row><sys_class_name>sp_column</sys_class_name><sys_created_by>admin</sys_created_by><sys_created_on>2026-12-06 16:43:05</sys_created_on><sys_id>c7471574188953107f4495f21926d20d</sys_id><sys_mod_count>0</sys_mod_count><sys_name>4</sys_name><sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package><sys_policy/><sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope><sys_update_name>sp_column_c7471574188953107f4495f21926d20d</sys_update_name><sys_updated_by>admin</sys_updated_by><sys_updated_on>2026-12-06 16:43:05</sys_updated_on></sp_column></record_update>]]></payload>
+        <payload_hash>1151382371</payload_hash>
+        <record_name>4</record_name>
+        <reverted_from/>
+        <source>2468c538180953107f4495f21926d265</source>
+        <source_table>sys_update_set</source_table>
+        <state>previous</state>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:43:05</sys_created_on>
+        <sys_id>0b471574188953107f4495f21926d20f</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_recorded_at>1a24c3cd9040000001</sys_recorded_at>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:43:05</sys_updated_on>
+        <type>Column</type>
+        <update_guid>0f4715744e89531038ee58c41ee8450e</update_guid>
+        <update_guid_history>0f4715744e89531038ee58c41ee8450e:1151382371</update_guid_history>
+    </sys_update_version>
+    <sys_metadata_delete action="INSERT_OR_UPDATE">
+        <sys_audit_delete display_value="4">c4771974188953107f4495f21926d2a8</sys_audit_delete>
+        <sys_class_name>sys_metadata_delete</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:43:42</sys_created_on>
+        <sys_db_object display_value="" name="sp_column">sp_column</sys_db_object>
+        <sys_id>ab532d99389c4200ad8dfbb8fad8d3e4</sys_id>
+        <sys_metadata>c7471574188953107f4495f21926d20d</sys_metadata>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>4</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_parent/>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_scope_delete display_value="">3b0f91af0b4c44968f9153bf5ab94201</sys_scope_delete>
+        <sys_update_name>sp_column_c7471574188953107f4495f21926d20d</sys_update_name>
+        <sys_update_version display_value="sp_column_c7471574188953107f4495f21926d20d">0b471574188953107f4495f21926d20f</sys_update_version>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:43:42</sys_updated_on>
+    </sys_metadata_delete>
+</record_update>

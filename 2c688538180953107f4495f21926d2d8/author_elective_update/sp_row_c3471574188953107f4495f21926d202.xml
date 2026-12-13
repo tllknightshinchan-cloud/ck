@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_row">
+    <sp_row action="DELETE">
+        <aria_label/>
+        <class_name/>
+        <order>1</order>
+        <semantic_tag/>
+        <sp_column display_value="1">0d171d34188953107f4495f21926d22d</sp_column>
+        <sp_container/>
+        <sys_class_name>sp_row</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:43:05</sys_created_on>
+        <sys_id>c3471574188953107f4495f21926d202</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>1</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_row_c3471574188953107f4495f21926d202</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:43:05</sys_updated_on>
+    </sp_row>
+    <sys_update_version action="INSERT_OR_UPDATE">
+        <action>DELETE</action>
+        <application display_value="CityKonnect">2c688538180953107f4495f21926d2d8</application>
+        <file_path/>
+        <instance_id>bf43bce9c3b81f50ec0f5385e0013171</instance_id>
+        <instance_name>sya-nov-9578-0042</instance_name>
+        <name>sp_row_c3471574188953107f4495f21926d202</name>
+        <payload><![CDATA[<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_row"><sp_row action="INSERT_OR_UPDATE"><aria_label/><class_name/><order>1</order><semantic_tag/><sp_column display_value="1">0d171d34188953107f4495f21926d22d</sp_column><sp_container/><sys_class_name>sp_row</sys_class_name><sys_created_by>admin</sys_created_by><sys_created_on>2026-12-06 16:43:05</sys_created_on><sys_id>c3471574188953107f4495f21926d202</sys_id><sys_mod_count>0</sys_mod_count><sys_name>1</sys_name><sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package><sys_policy/><sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope><sys_update_name>sp_row_c3471574188953107f4495f21926d202</sys_update_name><sys_updated_by>admin</sys_updated_by><sys_updated_on>2026-12-06 16:43:05</sys_updated_on></sp_row></record_update>]]></payload>
+        <payload_hash>1196638263</payload_hash>
+        <record_name>1</record_name>
+        <reverted_from/>
+        <source>2468c538180953107f4495f21926d265</source>
+        <source_table>sys_update_set</source_table>
+        <state>previous</state>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:43:05</sys_created_on>
+        <sys_id>8b471574188953107f4495f21926d204</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_recorded_at>1a24c3cd89e0000001</sys_recorded_at>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:43:05</sys_updated_on>
+        <type>Row</type>
+        <update_guid>4f471574a189531080927b3fa95e0503</update_guid>
+        <update_guid_history>4f471574a189531080927b3fa95e0503:1196638263</update_guid_history>
+    </sys_update_version>
+    <sys_metadata_delete action="INSERT_OR_UPDATE">
+        <sys_audit_delete display_value="1">7f675574188953107f4495f21926d2fe</sys_audit_delete>
+        <sys_class_name>sys_metadata_delete</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:43:42</sys_created_on>
+        <sys_db_object display_value="" name="sp_row">sp_row</sys_db_object>
+        <sys_id>126a4ea509e047c9a87a56556aa75379</sys_id>
+        <sys_metadata>c3471574188953107f4495f21926d202</sys_metadata>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>1</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_parent/>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_scope_delete display_value="">3b0f91af0b4c44968f9153bf5ab94201</sys_scope_delete>
+        <sys_update_name>sp_row_c3471574188953107f4495f21926d202</sys_update_name>
+        <sys_update_version display_value="sp_row_c3471574188953107f4495f21926d202">8b471574188953107f4495f21926d204</sys_update_version>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:43:42</sys_updated_on>
+    </sys_metadata_delete>
+</record_update>

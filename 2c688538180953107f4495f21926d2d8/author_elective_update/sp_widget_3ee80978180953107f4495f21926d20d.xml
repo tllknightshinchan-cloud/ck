@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="DELETE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller=function() {
+  /* widget controller */
+  var c = this;
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.ck-nav{background:#0b6e75;color:#fff;padding:10px 20px;margin:0;border-radius:0}&#13;
+.ck-nav a{color:#fff}&#13;
+.ck-brand{font-size:20px;font-weight:700}&#13;
+.ck-user{float:right}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>ck-header</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>CK Header</name>
+        <option_schema/>
+        <public>true</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  data.loggedIn = gs.isLoggedIn();
+  data.name = gs.getUserDisplayName();
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 15:41:33</sys_created_on>
+        <sys_id>3ee80978180953107f4495f21926d20d</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>CK Header</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_widget_3ee80978180953107f4495f21926d20d</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 15:41:33</sys_updated_on>
+        <template><![CDATA[<nav class='navbar ck-nav'>
+ <div class='container-fluid'>
+  <a class='ck-brand' href='?id=ck_home'>CityKonnect</a>
+  <div class='ck-user'>
+   <span ng-if='data.loggedIn'>{{data.name}} &nbsp; <a href='/logout.do'>Logout</a></span>
+   <span ng-if='!data.loggedIn'><a href='?id=ck_login'>Login</a></span>
+  </div>
+ </div>
+</nav>]]></template>
+    </sp_widget>
+    <sys_update_version action="INSERT_OR_UPDATE">
+        <action>DELETE</action>
+        <application display_value="CityKonnect">2c688538180953107f4495f21926d2d8</application>
+        <file_path/>
+        <instance_id>bf43bce9c3b81f50ec0f5385e0013171</instance_id>
+        <instance_name>sya-nov-9578-0042</instance_name>
+        <name>sp_widget_3ee80978180953107f4495f21926d20d</name>
+        <payload>&lt;?xml version="1.0" encoding="UTF-8"?&gt;&lt;record_update table="sp_widget"&gt;&lt;sp_widget action="INSERT_OR_UPDATE"&gt;&lt;category&gt;custom&lt;/category&gt;&lt;client_script&gt;&lt;![CDATA[api.controller=function() {
+  /* widget controller */
+  var c = this;
+};]]&gt;&lt;/client_script&gt;&lt;controller_as&gt;c&lt;/controller_as&gt;&lt;css&gt;.ck-nav{background:#0b6e75;color:#fff;padding:10px 20px;margin:0;border-radius:0}&amp;#13;
+.ck-nav a{color:#fff}&amp;#13;
+.ck-brand{font-size:20px;font-weight:700}&amp;#13;
+.ck-user{float:right}&lt;/css&gt;&lt;data_table&gt;sp_instance&lt;/data_table&gt;&lt;demo_data/&gt;&lt;description/&gt;&lt;docs/&gt;&lt;field_list/&gt;&lt;has_preview&gt;false&lt;/has_preview&gt;&lt;id&gt;ck-header&lt;/id&gt;&lt;internal&gt;false&lt;/internal&gt;&lt;link&gt;&lt;![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]&gt;&lt;/link&gt;&lt;name&gt;CK Header&lt;/name&gt;&lt;option_schema/&gt;&lt;public&gt;true&lt;/public&gt;&lt;roles/&gt;&lt;script&gt;&lt;![CDATA[(function() {
+  data.loggedIn = gs.isLoggedIn();
+  data.name = gs.getUserDisplayName();
+})();]]&gt;&lt;/script&gt;&lt;servicenow&gt;false&lt;/servicenow&gt;&lt;sys_class_name&gt;sp_widget&lt;/sys_class_name&gt;&lt;sys_created_by&gt;admin&lt;/sys_created_by&gt;&lt;sys_created_on&gt;2026-12-06 15:41:33&lt;/sys_created_on&gt;&lt;sys_id&gt;3ee80978180953107f4495f21926d20d&lt;/sys_id&gt;&lt;sys_mod_count&gt;0&lt;/sys_mod_count&gt;&lt;sys_name&gt;CK Header&lt;/sys_name&gt;&lt;sys_package display_value="CityKonnect" source="x_snc_citykonnect"&gt;2c688538180953107f4495f21926d2d8&lt;/sys_package&gt;&lt;sys_policy/&gt;&lt;sys_scope display_value="CityKonnect"&gt;2c688538180953107f4495f21926d2d8&lt;/sys_scope&gt;&lt;sys_update_name&gt;sp_widget_3ee80978180953107f4495f21926d20d&lt;/sys_update_name&gt;&lt;sys_updated_by&gt;admin&lt;/sys_updated_by&gt;&lt;sys_updated_on&gt;2026-12-06 15:41:33&lt;/sys_updated_on&gt;&lt;template&gt;&lt;![CDATA[&lt;nav class='navbar ck-nav'&gt;
+ &lt;div class='container-fluid'&gt;
+  &lt;a class='ck-brand' href='?id=ck_home'&gt;CityKonnect&lt;/a&gt;
+  &lt;div class='ck-user'&gt;
+   &lt;span ng-if='data.loggedIn'&gt;{{data.name}} &amp;nbsp; &lt;a href='/logout.do'&gt;Logout&lt;/a&gt;&lt;/span&gt;
+   &lt;span ng-if='!data.loggedIn'&gt;&lt;a href='?id=ck_login'&gt;Login&lt;/a&gt;&lt;/span&gt;
+  &lt;/div&gt;
+ &lt;/div&gt;
+&lt;/nav&gt;]]&gt;&lt;/template&gt;&lt;/sp_widget&gt;&lt;/record_update&gt;</payload>
+        <payload_hash>-708939741</payload_hash>
+        <record_name>CK Header</record_name>
+        <reverted_from/>
+        <source>2468c538180953107f4495f21926d265</source>
+        <source_table>sys_update_set</source_table>
+        <state>previous</state>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 15:41:33</sys_created_on>
+        <sys_id>7d3901b8180953107f4495f21926d25c</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_recorded_at>1a24c04830d0000001</sys_recorded_at>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 15:41:33</sys_updated_on>
+        <type>Widget</type>
+        <update_guid>213901b89e0953108c1c5cc6ddbf005c</update_guid>
+        <update_guid_history>213901b89e0953108c1c5cc6ddbf005c:-708939741</update_guid_history>
+    </sys_update_version>
+    <sys_metadata_delete action="INSERT_OR_UPDATE">
+        <sys_audit_delete display_value="CK Header">1d619178184953107f4495f21926d2d4</sys_audit_delete>
+        <sys_class_name>sys_metadata_delete</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:17:19</sys_created_on>
+        <sys_db_object display_value="" name="sp_widget">sp_widget</sys_db_object>
+        <sys_id>69d95776e9bb4ca7ace33de7352a56f1</sys_id>
+        <sys_metadata>3ee80978180953107f4495f21926d20d</sys_metadata>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>CK Header</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_parent/>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_scope_delete display_value="">3b0f91af0b4c44968f9153bf5ab94201</sys_scope_delete>
+        <sys_update_name>sp_widget_3ee80978180953107f4495f21926d20d</sys_update_name>
+        <sys_update_version display_value="sp_widget_3ee80978180953107f4495f21926d20d">7d3901b8180953107f4495f21926d25c</sys_update_version>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:17:19</sys_updated_on>
+    </sys_metadata_delete>
+</record_update>

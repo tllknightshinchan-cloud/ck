@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_container">
+    <sp_container action="DELETE">
+        <aria_label/>
+        <background_color/>
+        <background_image/>
+        <background_style>default</background_style>
+        <bootstrap_alt>false</bootstrap_alt>
+        <class_name/>
+        <container_class_name/>
+        <name>Home - Container 2</name>
+        <order>2</order>
+        <semantic_tag/>
+        <sp_page display_value="ck_home">d8b41130188953107f4495f21926d25f</sp_page>
+        <subheader>false</subheader>
+        <sys_class_name>sp_container</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:46:42</sys_created_on>
+        <sys_id>c028d1b4188953107f4495f21926d281</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Home - Container 2</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_container_c028d1b4188953107f4495f21926d281</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:46:42</sys_updated_on>
+        <title/>
+        <width>container</width>
+    </sp_container>
+    <sys_update_version action="INSERT_OR_UPDATE">
+        <action>DELETE</action>
+        <application display_value="CityKonnect">2c688538180953107f4495f21926d2d8</application>
+        <file_path/>
+        <instance_id>bf43bce9c3b81f50ec0f5385e0013171</instance_id>
+        <instance_name>sya-nov-9578-0042</instance_name>
+        <name>sp_container_c028d1b4188953107f4495f21926d281</name>
+        <payload><![CDATA[<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_container"><sp_container action="INSERT_OR_UPDATE"><aria_label/><background_color/><background_image/><background_style>default</background_style><bootstrap_alt>false</bootstrap_alt><class_name/><container_class_name/><name>Home - Container 2</name><order>2</order><semantic_tag/><sp_page display_value="ck_home">d8b41130188953107f4495f21926d25f</sp_page><subheader>false</subheader><sys_class_name>sp_container</sys_class_name><sys_created_by>admin</sys_created_by><sys_created_on>2026-12-06 16:46:42</sys_created_on><sys_id>c028d1b4188953107f4495f21926d281</sys_id><sys_mod_count>0</sys_mod_count><sys_name>Home - Container 2</sys_name><sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package><sys_policy/><sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope><sys_update_name>sp_container_c028d1b4188953107f4495f21926d281</sys_update_name><sys_updated_by>admin</sys_updated_by><sys_updated_on>2026-12-06 16:46:42</sys_updated_on><title/><width>container</width></sp_container></record_update>]]></payload>
+        <payload_hash>1789995619</payload_hash>
+        <record_name>Home - Container 2</record_name>
+        <reverted_from/>
+        <source>2468c538180953107f4495f21926d265</source>
+        <source_table>sys_update_set</source_table>
+        <state>previous</state>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:46:42</sys_created_on>
+        <sys_id>00281db4188953107f4495f21926d25b</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_recorded_at>1a24c40277d0000001</sys_recorded_at>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:46:42</sys_updated_on>
+        <type>Container</type>
+        <update_guid>04281db4c3895310547319f2bcd7f25a</update_guid>
+        <update_guid_history>04281db4c3895310547319f2bcd7f25a:1789995619</update_guid_history>
+    </sys_update_version>
+    <sys_metadata_delete action="INSERT_OR_UPDATE">
+        <sys_audit_delete display_value="Home - Container 2">33281db4188953107f4495f21926d264</sys_audit_delete>
+        <sys_class_name>sys_metadata_delete</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-06 16:46:58</sys_created_on>
+        <sys_db_object display_value="" name="sp_container">sp_container</sys_db_object>
+        <sys_id>2d59a0ce8b924f4f852066c5b58e7609</sys_id>
+        <sys_metadata>c028d1b4188953107f4495f21926d281</sys_metadata>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Home - Container 2</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_parent/>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_scope_delete display_value="">3b0f91af0b4c44968f9153bf5ab94201</sys_scope_delete>
+        <sys_update_name>sp_container_c028d1b4188953107f4495f21926d281</sys_update_name>
+        <sys_update_version display_value="sp_container_c028d1b4188953107f4495f21926d281">00281db4188953107f4495f21926d25b</sys_update_version>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-06 16:46:58</sys_updated_on>
+    </sys_metadata_delete>
+</record_update>
