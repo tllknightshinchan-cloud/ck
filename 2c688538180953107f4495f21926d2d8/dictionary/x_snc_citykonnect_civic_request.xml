@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="513e4b7ef90513107f4418491e2abb3f" label="Civic Request" max_length="40" name="x_snc_citykonnect_civic_request" type="collection">
+        <element default="High" label="Priority" max_length="40" name="u_priority" type="string"/>
+        <element label="Description" max_length="4000" name="u_description" type="string"/>
+        <element label="After Photo ID" max_length="32" name="u_after_photo_id" type="string"/>
+        <element label="Address" max_length="255" name="u_address" type="string"/>
+        <element default="New" label="Workflow State" max_length="40" name="u_workflow_state" type="string"/>
+        <element label="Before Photo ID" max_length="32" name="u_before_photo_id" type="string"/>
+        <element label="Assigned Crew" max_length="32" name="u_assigned_crew" reference="sys_user" type="reference"/>
+        <element label="Title" max_length="160" name="u_title" type="string"/>
+        <element label="Citizen name" max_length="120" name="u_citizen_name" type="string"/>
+        <element default="0" label="Reopen Count" max_length="40" name="u_reopen_count" type="integer"/>
+        <element label="Longitude" max_length="32" name="u_longitude" type="string"/>
+        <element label="Citizen Phone" max_length="20" name="u_citizen_phone" type="string"/>
+        <element label="Latitude" max_length="32" name="u_latitude" type="string"/>
+        <element default="Pothole / Road Damage" label="Category" max_length="80" name="u_category" type="string"/>
+        <index name="index">
+            <element name="u_assigned_crew"/>
+        </index>
+    </element>
+</database>

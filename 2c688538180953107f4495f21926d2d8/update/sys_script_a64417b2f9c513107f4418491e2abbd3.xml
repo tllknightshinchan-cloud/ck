@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update sys_domain="global" table="sys_script">
+    <sys_script action="INSERT_OR_UPDATE">
+        <abort_action>false</abort_action>
+        <access>package_private</access>
+        <action_delete>false</action_delete>
+        <action_insert>false</action_insert>
+        <action_query>false</action_query>
+        <action_update>true</action_update>
+        <active>true</active>
+        <add_message>false</add_message>
+        <advanced>true</advanced>
+        <change_fields>false</change_fields>
+        <client_callable>false</client_callable>
+        <collection>x_snc_citykonnect_civic_request</collection>
+        <condition/>
+        <description/>
+        <execute_function>false</execute_function>
+        <filter_condition/>
+        <is_rest>false</is_rest>
+        <message/>
+        <name>CK Track Request Reopen</name>
+        <order>100</order>
+        <priority>100</priority>
+        <rest_method/>
+        <rest_method_text/>
+        <rest_service/>
+        <rest_service_text/>
+        <rest_variables/>
+        <role_conditions/>
+        <script><![CDATA[(function executeRule(current, previous) {
+  var prevState = previous ? previous.getValue('u_workflow_state') : '';
+  var currState = current.getValue('u_workflow_state');
+
+  if (prevState === 'Pending Review' && currState === 'In Progress') {
+    var count = parseInt(current.getValue('u_reopen_count'), 10) || 0;
+    var gr = new GlideRecord('x_snc_citykonnect_civic_request');
+    if (gr.get(current.getUniqueValue())) {
+      gr.setValue('u_reopen_count', count + 1);
+      gr.work_notes = 'Reopened after review (Reopen #' + (count + 1) + ').';
+      gr.setWorkflow(false);
+      gr.update();
+    }
+  }
+})(current, previous);]]></script>
+        <sys_class_name>sys_script</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-13 06:58:07</sys_created_on>
+        <sys_domain>global</sys_domain>
+        <sys_domain_path>/</sys_domain_path>
+        <sys_id>a64417b2f9c513107f4418491e2abbd3</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>CK Track Request Reopen</sys_name>
+        <sys_overrides/>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sys_script_a64417b2f9c513107f4418491e2abbd3</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-13 06:58:07</sys_updated_on>
+        <template/>
+        <when>after</when>
+    </sys_script>
+    <sys_translated_text action="delete_multiple" query="documentkey=a64417b2f9c513107f4418491e2abbd3"/>
+</record_update>

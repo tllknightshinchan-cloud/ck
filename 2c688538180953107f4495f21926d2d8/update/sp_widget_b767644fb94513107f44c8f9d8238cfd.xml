@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller=function() {
+  var c = this;
+  c.cards = [
+    {key:'Received', cls:'primary'}, {key:'Pending', cls:'warning'},
+    {key:'In Progress', cls:'info'}, {key:'Solved', cls:'success'},
+    {key:'Reopened', cls:'danger'}
+  ];
+  c.depts = ['Roads','Water','Electricity','Sanitation','Streetlight'];
+  c.states = ['Pending','In Progress','Solved','Reopened'];
+  c.prios = ['High','Medium','Low'];
+  c.periods = [{label:'Last 7 days', days:7}, {label:'Last 30 days', days:30}];
+
+  c.f = {dept:'', state:'', prio:'', period:null, reopenedOnly:false, q:''};
+  c.clear = function() {
+    c.f = {dept:'', state:'', prio:'', period:null, reopenedOnly:false, q:''};
+  };
+
+  c.filtered = function() {
+    var now = new Date();
+    return c.data.requests.filter(function(r) {
+      if (c.f.dept && r.department != c.f.dept) return false;
+      if (c.f.state && r.state != c.f.state) return false;
+      if (c.f.prio && r.priority != c.f.prio) return false;
+      if (c.f.reopenedOnly && r.reopen_count < 1) return false;
+      if (c.f.period) {
+        var created = new Date(r.created.replace(' ', 'T'));
+        if ((now - created) / 86400000 > c.f.period.days) return false;
+      }
+      if (c.f.q) {
+        var t = (r.number + ' ' + r.issue).toLowerCase();
+        if (t.indexOf(c.f.q.toLowerCase()) < 0) return false;
+      }
+      return true;
+    });
+  };
+
+  c.count = function(s) {
+    var list = c.filtered();
+    if (s == 'Received') return list.length;
+    return list.filter(function(r){ return r.state == s; }).length;
+  };
+  c.deptCount = function(d) {
+    return c.filtered().filter(function(r){ return r.department == d; }).length;
+  };
+  c.reopenedList = function() {
+    return c.filtered().filter(function(r){ return r.reopen_count > 0; });
+  };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.mgmt { margin-top: 20px; }&#13;
+.mgmt .filters { margin-bottom: 15px; }&#13;
+.mgmt .filters &gt; div { margin-bottom: 8px; }&#13;
+.mgmt .bar-row { display: flex; align-items: center; margin-bottom: 8px; }&#13;
+.mgmt .bar-label { width: 110px; }&#13;
+.mgmt .bar { background: #2a7de1; height: 16px; margin-right: 8px; border-radius: 3px; }&#13;
+.mgmt .manual-panel { margin-bottom: 20px; }&#13;
+.mgmt .manual-panel .list-group-item { overflow: hidden; }&#13;
+.mgmt .label-danger { background: #b71c2e; color: #fff; font-size: 11px; padding: 4px 8px; }&#13;
+.mgmt .panel-primary { border-top: 4px solid #2a7de1; }&#13;
+.mgmt .panel-warning { border-top: 4px solid #f0ad4e; }&#13;
+.mgmt .panel-info    { border-top: 4px solid #5bc0de; }&#13;
+.mgmt .panel-success { border-top: 4px solid #5cb85c; }&#13;
+.mgmt .panel-danger  { border-top: 4px solid #d9534f; }&#13;
+.mgmt .panel-body h2 { margin: 5px 0; }</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>ck_mgmt_console</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>Management Console</name>
+        <option_schema/>
+        <public>false</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  data.user = gs.getUserDisplayName();
+  data.allowed = gs.hasRole('admin') || gs.hasRole('civic_manager');
+  data.role = gs.hasRole('civic_manager') ? 'Manager' : 'Admin';
+
+  var depts = ['Roads','Water','Electricity','Sanitation','Streetlight'];
+  var states = ['Pending','In Progress','In Progress','Solved','Solved','Reopened'];
+  var prios = ['High','Medium','Low'];
+  var issuesByDept = {
+    'Roads': ['Pothole on main road','Road damage','Broken footpath'],
+    'Water': ['Water leakage','Low water pressure','Contaminated water'],
+    'Electricity': ['Power cut','Transformer sparking','Loose wires'],
+    'Sanitation': ['Garbage not collected','Sewer overflow','Overflowing bin'],
+    'Streetlight': ['Light not working','Flickering light','Pole damaged']
+  };
+
+  data.requests = [];
+  for (var i = 1; i <= 30; i++) {
+    var dept = depts[i % depts.length];
+    var state = states[i % states.length];
+    var d = new GlideDateTime();
+    d.addDaysLocalTime(-(i * 2 % 40));
+    data.requests.push({
+      number: 'CR' + (1000 + i),
+      issue: issuesByDept[dept][Math.floor(i / 5) % 3] + ' - ward ' + (i % 9 + 1),
+      department: dept,
+      state: state,
+      priority: prios[(i + Math.floor(i / 6)) % 3],
+      reopen_count: state == 'Reopened' ? 1 : 0,
+      created: d.getValue()
+    });
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-13 13:00:42</sys_created_on>
+        <sys_id>b767644fb94513107f44c8f9d8238cfd</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>Management Console</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sp_widget_b767644fb94513107f44c8f9d8238cfd</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-13 13:04:53</sys_updated_on>
+        <template><![CDATA[<div class="container mgmt">
+  <h3>CityKonnect Management Console
+    <small>{{c.data.user}} ({{c.data.role}})</small>
+  </h3>
+
+  <div ng-if="!c.data.allowed" class="alert alert-danger">
+    You don't have access to this view.
+  </div>
+
+  <div ng-if="c.data.allowed">
+
+    <div class="alert alert-danger" ng-if="c.count('Reopened') > 0">
+      <b>{{c.count('Reopened')}} request(s) were not resolved properly earlier.</b>
+      Please check them manually.
+    </div>
+
+    <div class="row">
+      <div class="col-sm-2 col-xs-6" ng-repeat="s in c.cards">
+        <div class="panel panel-{{s.cls}} text-center">
+          <div class="panel-body">
+            <h2>{{c.count(s.key)}}</h2>
+            <small>{{s.key}}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row filters">
+      <div class="col-sm-2">
+        <select class="form-control" ng-model="c.f.dept" ng-options="d for d in c.depts">
+          <option value="">All departments</option></select>
+      </div>
+      <div class="col-sm-2">
+        <select class="form-control" ng-model="c.f.state" ng-options="s for s in c.states">
+          <option value="">All status</option></select>
+      </div>
+      <div class="col-sm-2">
+        <select class="form-control" ng-model="c.f.prio" ng-options="p for p in c.prios">
+          <option value="">All priority</option></select>
+      </div>
+      <div class="col-sm-2">
+        <select class="form-control" ng-model="c.f.period" ng-options="p as p.label for p in c.periods">
+          <option value="">All time</option></select>
+      </div>
+      <div class="col-sm-2">
+        <input class="form-control" placeholder="Search" ng-model="c.f.q">
+      </div>
+      <div class="col-sm-2">
+        <label><input type="checkbox" ng-model="c.f.reopenedOnly"> Reopened only</label>
+        <a href="" ng-click="c.clear()" style="margin-left:8px">Clear</a>
+      </div>
+    </div>
+
+    <div class="panel panel-danger manual-panel" ng-if="c.reopenedList().length > 0">
+      <div class="panel-heading">
+        <b>Needs manual check</b>
+        <span class="label label-danger">{{c.reopenedList().length}}</span>
+        <small class="pull-right">Automation could not resolve these the first time</small>
+      </div>
+      <ul class="list-group">
+        <li class="list-group-item" ng-repeat="r in c.reopenedList()">
+          <b>{{r.number}}</b> - {{r.issue}}
+          <span class="text-muted">({{r.department}}, {{r.priority}} priority)</span>
+          <span class="label label-danger pull-right">Reopened {{r.reopen_count}}x</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="panel panel-default">
+      <div class="panel-body">
+        <h4>Department stats</h4>
+        <div ng-repeat="d in c.depts" class="bar-row">
+          <span class="bar-label">{{d}}</span>
+          <div class="bar" ng-style="{width: (c.deptCount(d)*15) + 'px'}"></div>
+          <span>{{c.deptCount(d)}}</span>
+        </div>
+      </div>
+    </div>
+
+    <table class="table table-striped">
+      <tr>
+        <th>Number</th><th>Issue</th><th>Department</th>
+        <th>Priority</th><th>Status</th><th>Note</th>
+      </tr>
+      <tr ng-repeat="r in c.filtered()" ng-class="{danger: r.state=='Reopened'}">
+        <td>{{r.number}}</td>
+        <td>{{r.issue}}</td>
+        <td>{{r.department}}</td>
+        <td>{{r.priority}}</td>
+        <td>{{r.state}}</td>
+        <td><span ng-if="r.reopen_count > 0" class="label label-danger">Manual check needed</span></td>
+      </tr>
+    </table>
+
+    <p ng-if="c.filtered().length == 0" class="text-muted">No requests match these filters.</p>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>

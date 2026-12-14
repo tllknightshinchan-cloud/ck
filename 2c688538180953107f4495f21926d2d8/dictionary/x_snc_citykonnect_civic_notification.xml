@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="7b029776f98513107f4418491e2abb6d" label="Civic Notification" max_length="40" name="x_snc_citykonnect_civic_notification" type="collection">
+        <element label="Request Number" max_length="40" name="u_request_number" type="string"/>
+        <element label="Request Sys ID" max_length="32" name="u_request_sys_id" type="string"/>
+        <element label="Alert Title" max_length="200" name="u_alert_title" type="string"/>
+        <element default="crew" label="Target Role" max_length="40" name="u_target_role" type="string"/>
+        <element label="Location" max_length="255" name="u_location" type="string"/>
+        <element label="Is Read" max_length="40" name="u_is_read" type="boolean"/>
+    </element>
+</database>

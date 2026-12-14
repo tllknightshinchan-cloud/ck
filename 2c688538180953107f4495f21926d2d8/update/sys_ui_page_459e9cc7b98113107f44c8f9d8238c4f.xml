@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_ui_page">
+    <sys_ui_page action="INSERT_OR_UPDATE">
+        <category>general</category>
+        <client_script/>
+        <description/>
+        <direct>true</direct>
+        <endpoint>x_snc_citykonnect_citykonnect_console.do</endpoint>
+        <html><![CDATA[<?xml version="1.0" encoding="utf-8" ?>
+<j:jelly trim="false" xmlns:j="jelly:core" xmlns:g="glide">
+<script>
+window.top.location.href = '/citykonnect';
+</script>
+</j:jelly>]]></html>
+        <name>citykonnect_console</name>
+        <processing_script/>
+        <sys_class_name>sys_ui_page</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-13 12:22:41</sys_created_on>
+        <sys_id>459e9cc7b98113107f44c8f9d8238c4f</sys_id>
+        <sys_mod_count>1</sys_mod_count>
+        <sys_name>citykonnect_console</sys_name>
+        <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
+        <sys_update_name>sys_ui_page_459e9cc7b98113107f44c8f9d8238c4f</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-13 12:29:06</sys_updated_on>
+    </sys_ui_page>
+</record_update>
