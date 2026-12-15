@@ -3,18 +3,23 @@
         <category>custom</category>
         <client_script><![CDATA[api.controller = function($scope, $window, $timeout) {
   var c = this;
-  c.f = {user: '', pass: ''};
-  c.busy = false;
+
+  // SET THESE TO YOUR SERVICENOW DEMO ACCOUNT CREDENTIALS
+  var DEMO_USER = 'admin';
+  var DEMO_PASS = '3wXE61AcVJsx';
+
+  var STORAGE_KEY = 'ck_verified_device_v1';
+  c.aadhaar = '';
+  c.step = 0;
   c.error = '';
+  c.busy = false;
+  c.f = {user: '', pass: ''};
+  c.verifiedName = 'Gagnesh';
 
-  c.login = function() {
-    if (!c.f.user || !c.f.pass) { c.error = 'Please enter your user ID and password.'; return; }
-    c.busy = true;
-    c.error = '';
-
+  function performSessionLogin(user, pass, onFail) {
     var body = 'sys_action=sysverb_login' +
-      '&user_name=' + encodeURIComponent(c.f.user) +
-      '&user_password=' + encodeURIComponent(c.f.pass);
+      '&user_name=' + encodeURIComponent(user) +
+      '&user_password=' + encodeURIComponent(pass);
 
     $window.fetch('/login.do', {
       method: 'POST',
@@ -22,30 +27,116 @@
       headers: {'Content-Type': 'application/x-www-form-urlencoded'},
       body: body
     }).then(function(r) {
-      // A failed login ends up back on a login URL; a successful one lands elsewhere
       var failed = r.url.indexOf('login') > -1;
       $timeout(function() {
         if (failed) {
-          c.busy = false;
-          c.error = 'Invalid user ID or password. Please try again.';
+          onFail('Auto-login failed. Check DEMO_USER and DEMO_PASS in the CK Login client script.');
         } else {
-          $window.location.href = c.data.home;   // go to the dashboard
+          $window.location.href = c.data.home;
         }
       });
     }).catch(function() {
       $timeout(function() {
-        c.busy = false;
-        c.error = 'Could not reach the server. Please try again.';
+        onFail('Could not reach the server. Please try again.');
       });
+    });
+  }
+
+  // Check if this browser/device has already completed one-time registration
+  var savedToken = null;
+  try {
+    savedToken = JSON.parse($window.localStorage.getItem(STORAGE_KEY));
+  } catch (e) {}
+
+  if (!c.data.loggedIn && savedToken && savedToken.verified) {
+    c.mode = 'returning';
+    c.deviceId = savedToken.deviceId;
+    $timeout(function() {
+      performSessionLogin(DEMO_USER, DEMO_PASS, function(msg) {
+        c.error = msg;
+      });
+    }, 1500);
+  } else {
+    c.mode = 'register';
+  }
+
+  // Step-by-step verification illusion for first-time citizens
+  c.verifyCitizen = function() {
+    c.error = '';
+    var digitsOnly = (c.aadhaar || '').replace(/\D/g, '');
+    if (digitsOnly.length !== 12) {
+      c.error = 'Please enter a valid 12-digit Aadhaar number.';
+      return;
+    }
+
+    c.step = 1;
+    $timeout(function() { c.step = 2; }, 1100);
+    $timeout(function() { c.step = 3; }, 2300);
+    $timeout(function() {
+      c.deviceId = 'DEV-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      try {
+        $window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          verified: true,
+          deviceId: c.deviceId,
+          verifiedAt: new Date().toISOString()
+        }));
+      } catch (e) {}
+      c.step = 4;
+
+      // Redirect straight into the Citizen Dashboard after showing "Verified!"
+      $timeout(function() {
+        performSessionLogin(DEMO_USER, DEMO_PASS, function(msg) {
+          c.step = 0;
+          c.error = msg;
+        });
+      }, 1600);
+    }, 3400);
+  };
+
+  c.resetDevice = function() {
+    try { $window.localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    c.mode = 'register';
+    c.step = 0;
+    c.aadhaar = '';
+    c.error = '';
+  };
+
+  c.manualLogin = function() {
+    if (!c.f.user || !c.f.pass) { c.error = 'Please enter your user ID and password.'; return; }
+    c.busy = true;
+    c.error = '';
+    performSessionLogin(c.f.user, c.f.pass, function(msg) {
+      c.busy = false;
+      c.error = msg;
     });
   };
 };]]></client_script>
         <controller_as>c</controller_as>
         <css>.ckl-wrap{display:flex;justify-content:center;padding:40px 15px}&#13;
-.ckl-card{width:100%;max-width:420px;background:#fff;border-radius:10px;padding:30px;box-shadow:0 2px 12px rgba(0,0,0,.15);border-top:6px solid #0b6e75}&#13;
-.ckl-brand{color:#0b6e75;font-size:22px;font-weight:700;margin-bottom:6px}&#13;
-.ckl-card h3{margin-top:0}&#13;
-.ckl-card .btn-block{margin-top:10px}</css>
+.ckl-card{width:100%;max-width:440px;background:#fff;border-radius:10px;padding:30px;box-shadow:0 2px 12px rgba(0,0,0,.15);border-top:6px solid #0b6e75}&#13;
+.ckl-brand{color:#0b6e75;font-size:22px;font-weight:700;margin-bottom:8px}&#13;
+.ckl-card h3{margin-top:4px;font-weight:700}&#13;
+.ckl-card .btn-block{margin-top:12px}&#13;
+&#13;
+.ckl-badge-ok{display:inline-block;background:#e8f7ee;color:#2e9e5b;font-weight:700;font-size:12px;padding:4px 10px;border-radius:12px;margin-bottom:8px}&#13;
+.ckl-verify-box,.ckl-success-box{text-align:center;padding:16px 8px;background:#f8fbfb;border-radius:8px;border:1px solid #d9ecee;margin-top:12px}&#13;
+.ckl-progress-box{display:flex;align-items:center;gap:12px;padding:14px;background:#f8fbfb;border-radius:8px;border:1px solid #d9ecee;margin:14px 0}&#13;
+&#13;
+.ckl-spinner{width:28px;height:28px;border:3px solid #d9ecee;border-top-color:#0b6e75;border-radius:50%;animation:cklspin .8s linear infinite;margin:0 auto 10px}&#13;
+.ckl-progress-box .ckl-spinner{margin:0;flex:none}&#13;
+@keyframes cklspin{to{transform:rotate(360deg)}}&#13;
+&#13;
+.ckl-steps{list-style:none;padding:0;margin:14px 0 0;text-align:left;font-size:13px}&#13;
+.ckl-steps li{padding:6px 0 6px 22px;position:relative;color:#888}&#13;
+.ckl-steps li:before{content:'\25CB';position:absolute;left:0}&#13;
+.ckl-steps li.active{color:#0b6e75;font-weight:700}&#13;
+.ckl-steps li.active:before{content:'\25CF'}&#13;
+.ckl-steps li.done{color:#2e9e5b}&#13;
+.ckl-steps li.done:before{content:'\2713'}&#13;
+&#13;
+.ckl-tick{width:54px;height:54px;line-height:54px;border-radius:50%;background:#2e9e5b;color:#fff;font-size:28px;margin:0 auto 10px}&#13;
+.ckl-profile-preview{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;text-align:left;font-size:13px;margin:12px 0;line-height:1.6}&#13;
+.ckl-reset-wrap{margin-top:16px;text-align:center;font-size:12px}</css>
         <data_table>sp_instance</data_table>
         <demo_data/>
         <description/>
@@ -73,45 +164,119 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-06 17:13:03</sys_created_on>
         <sys_id>89fd517018c953107f4495f21926d2ce</sys_id>
-        <sys_mod_count>3</sys_mod_count>
+        <sys_mod_count>4</sys_mod_count>
         <sys_name>CK Login</sys_name>
         <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
         <sys_policy/>
         <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
         <sys_update_name>sp_widget_89fd517018c953107f4495f21926d2ce</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-07 08:48:39</sys_updated_on>
+        <sys_updated_on>2026-12-14 08:39:53</sys_updated_on>
         <template><![CDATA[<div class='ckl-wrap'>
  <div class='ckl-card'>
   <div class='ckl-brand'>CityKonnect</div>
 
+  <!-- CASE 1: Already logged into ServiceNow session -->
   <div ng-if='data.loggedIn'>
-   <h3>You are already signed in</h3>
-   <p class='text-muted'>Signed in as {{data.name}}.</p>
-   <a class='btn btn-primary btn-lg btn-block' ng-href='{{data.home}}'>Go to my dashboard</a>
-   <a class='btn btn-default btn-lg btn-block' href='/logout.do'>Log out</a>
+   <div class='ckl-badge-ok'>&#10003; Device &amp; Session Active</div>
+   <h3>Welcome back, {{data.name}}</h3>
+   <p class='text-muted'>Your device is verified for Ward 12, Malviya Nagar.</p>
+   <a class='btn btn-primary btn-lg btn-block' ng-href='{{data.home}}'>Go to Citizen Dashboard</a>
+   <a class='btn btn-default btn-lg btn-block' href='/logout.do'>Log out to test fresh login</a>
   </div>
 
-  <div ng-if='!data.loggedIn'>
-   <h3>Citizen Login</h3>
-   <p class='text-muted'>Sign in to report and track civic issues.</p>
+  <!-- CASE 2: Returning Device (Auto-Login via Device Token) -->
+  <div ng-if='!data.loggedIn && c.mode === "returning"'>
+   <div class='ckl-badge-ok'>&#10003; Trusted Device Recognized</div>
+   <h3>Welcome back, Citizen</h3>
+   <p class='text-muted'>Device ID <strong>{{c.deviceId}}</strong> is already verified. Signing you into your dashboard automatically...</p>
+
+   <div class='ckl-progress-box'>
+    <div class='ckl-spinner'></div>
+    <span>Authenticating session token...</span>
+   </div>
+
+   <div class='alert alert-danger' ng-if='c.error'>{{c.error}}</div>
+   <div class='ckl-reset-wrap'>
+    <a href='' ng-click='c.resetDevice()'>Not your device? Reset demo registration</a>
+   </div>
+  </div>
+
+  <!-- CASE 3: First-Time Citizen Registration -->
+  <div ng-if='!data.loggedIn && c.mode === "register"'>
+   <h3>Citizen Residency Verification</h3>
+   <p class='text-muted'>One-time verification to confirm you are a registered resident of the city before granting portal access.</p>
 
    <div class='alert alert-danger' ng-if='c.error'>{{c.error}}</div>
 
-   <form ng-submit='c.login()'>
+   <!-- Input Form (Shown before verification starts) -->
+   <form ng-submit='c.verifyCitizen()' ng-if='c.step === 0'>
+    <div class='form-group'>
+     <label for='ckl-aadhaar'>Aadhaar Number</label>
+     <input id='ckl-aadhaar'
+            class='form-control input-lg'
+            type='text'
+            maxlength='14'
+            ng-model='c.aadhaar'
+            placeholder='Enter 12-digit Aadhaar number'
+            autocomplete='off'>
+     <small class='text-muted'>Your device will be securely linked after one-time verification.</small>
+    </div>
+    <button type='submit' class='btn btn-primary btn-lg btn-block'>
+     Verify &amp; Register Device
+    </button>
+   </form>
+
+   <!-- Backend Processing Illusion (Steps 1 to 3) -->
+   <div ng-if='c.step >= 1 && c.step <= 3' class='ckl-verify-box'>
+    <div class='ckl-spinner'></div>
+    <h4>Verifying Citizen Details...</h4>
+    <ul class='ckl-steps'>
+     <li ng-class='{done: c.step > 1, active: c.step === 1}'>Connecting to Citizen Identity Gateway...</li>
+     <li ng-class='{done: c.step > 2, active: c.step === 2}'>Confirming permanent residential colony &amp; ward...</li>
+     <li ng-class='{done: c.step > 3, active: c.step === 3}'>Binding device security token...</li>
+    </ul>
+   </div>
+
+   <!-- Verification Success State (Step 4) -->
+   <div ng-if='c.step === 4' class='ckl-success-box'>
+    <div class='ckl-tick'>&#10003;</div>
+    <h4>Identity &amp; Residency Verified!</h4>
+    <div class='ckl-profile-preview'>
+     <div><strong>Resident:</strong> {{c.verifiedName}}</div>
+     <div><strong>Verified Ward:</strong> Ward 12, Malviya Nagar</div>
+     <div><strong>Device Token:</strong> {{c.deviceId}} (Bound)</div>
+    </div>
+    <p class='text-muted'><small>Redirecting to your Citizen Dashboard...</small></p>
+   </div>
+
+   <div class='ckl-reset-wrap' ng-if='c.step === 0'>
+    <a href='' ng-click='c.mode = "manual"'>Staff / Manual Login</a>
+   </div>
+  </div>
+
+  <!-- CASE 4: Fallback Manual Login -->
+  <div ng-if='!data.loggedIn && c.mode === "manual"'>
+   <h3>Manual Login</h3>
+   <div class='alert alert-danger' ng-if='c.error'>{{c.error}}</div>
+   <form ng-submit='c.manualLogin()'>
     <div class='form-group'>
      <label for='ckl-user'>User ID</label>
-     <input id='ckl-user' class='form-control input-lg' ng-model='c.f.user' autocomplete='username'>
+     <input id='ckl-user' class='form-control input-lg' ng-model='c.f.user'>
     </div>
     <div class='form-group'>
      <label for='ckl-pass'>Password</label>
-     <input id='ckl-pass' class='form-control input-lg' type='password' ng-model='c.f.pass' autocomplete='current-password'>
+     <input id='ckl-pass' class='form-control input-lg' type='password' ng-model='c.f.pass'>
     </div>
     <button type='submit' class='btn btn-primary btn-lg btn-block' ng-disabled='c.busy'>
      {{c.busy ? 'Signing in...' : 'Login'}}
     </button>
    </form>
+   <div class='ckl-reset-wrap'>
+    <a href='' ng-click='c.mode = "register"'>&larr; Back to Citizen Verification</a>
+   </div>
   </div>
+
  </div>
 </div>]]></template>
     </sp_widget>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
     <sp_widget action="INSERT_OR_UPDATE">
         <category>custom</category>
-        <client_script><![CDATA[function($scope, $timeout, spUtil) {
+        <client_script><![CDATA[api.controller = function($scope, $timeout, $interval, $window, spUtil) {
   var c = this;
 
   c.activeTab = 'all';
@@ -12,10 +12,173 @@
   c.isSaving = false;
 
   c.photoModalTask = null;
+  c.dispatchPopupTask = null;
   c.cameraTask = null;
-  c.gpsCoords = { lat: '26.7984', lng: '75.8236', status: 'Locating GPS...' };
+  c.gpsCoords = { lat: '26.85120', lng: '75.80510', status: 'Locating GPS...' };
   c.capturedDataUrl = '';
   c.cameraStream = null;
+  c.nowTick = Date.now();
+
+  var TIMER_KEY = 'ck_crew_timers_v1';
+  var CREW_SYNC_KEY = 'ck_demo_crew_updates_v1';
+
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtNow() {
+    var d = new Date(), h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + pad(m) + ' ' + ap;
+  }
+
+  function formatDuration(ms) {
+    var totalSec = Math.max(1, Math.floor(ms / 1000));
+    var hrs = Math.floor(totalSec / 3600);
+    var mins = Math.floor((totalSec % 3600) / 60);
+    var secs = totalSec % 60;
+    return pad(hrs) + ':' + pad(mins) + ':' + pad(secs);
+  }
+
+  function getTimerStore() {
+    try { return JSON.parse($window.localStorage.getItem(TIMER_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveTimerStore(obj) {
+    try { $window.localStorage.setItem(TIMER_KEY, JSON.stringify(obj)); } catch (e) {}
+  }
+
+  var tickPromise = $interval(function() {
+    c.nowTick = Date.now();
+  }, 1000);
+
+  c.getElapsedText = function(ticketNum) {
+    var timers = getTimerStore();
+    var entry = timers[ticketNum];
+    if (!entry || !entry.startedAt) {
+      entry = { startedAt: Date.now() - 45000 };
+      timers[ticketNum] = entry;
+      saveTimerStore(timers);
+    }
+    return formatDuration(c.nowTick - entry.startedAt);
+  };
+
+  c.getCompletedDuration = function(ticketNum) {
+    var timers = getTimerStore();
+    var entry = timers[ticketNum];
+    if (entry && entry.durationText) return entry.durationText;
+    return '00:02:14';
+  };
+
+  function syncCitizenTicketIntoCrew() {
+    c.data.tasks = c.data.tasks || [];
+    c.data.notifications = c.data.notifications || [];
+    try {
+      var rawNew = $window.localStorage.getItem('ck_demo_new_issue_v1');
+      if (!rawNew) return;
+      var sub = JSON.parse(rawNew);
+      if (!sub || !sub.id) return;
+
+      var parts = (sub.gps || '26.85120, 75.80510').split(',');
+      var lat = parseFloat(parts[0]) || 26.85120;
+      var lng = parseFloat(parts[1]) || 75.80510;
+
+      var existing = null;
+      c.data.tasks.forEach(function(t) { if (t.number === sub.id) existing = t; });
+
+      if (existing) {
+        existing.category = sub.category || existing.category;
+        existing.short_description = sub.shortDesc || existing.short_description;
+        existing.description = sub.description || existing.description;
+        existing.location = (sub.landmark ? sub.landmark + ', ' : '') + (sub.ward || existing.location);
+        existing.lat = lat;
+        existing.lng = lng;
+        if (sub.photo) existing.beforePhoto = sub.photo;
+      } else {
+        c.data.tasks.unshift({
+          sys_id: 'demo_' + sub.id,
+          number: sub.id,
+          category: sub.category || 'Roads & Potholes',
+          short_description: sub.shortDesc || 'Reported Civic Issue',
+          description: sub.description || 'Citizen submitted geo-verified complaint.',
+          priority: sub.urgency || 'High',
+          state: 'New',
+          reopenCount: 0,
+          assignedToMe: true,
+          assignedName: c.data.workerName || 'Road Crew Unit 1',
+          location: (sub.landmark ? sub.landmark + ', ' : '') + (sub.ward || 'Ward 12, Malviya Nagar'),
+          lat: lat,
+          lng: lng,
+          citizenName: 'Gagnesh',
+          citizenPhone: '+919876543210',
+          reportedAt: sub.issued || fmtNow(),
+          beforePhoto: sub.photo || '',
+          prevAfterPhoto: '',
+          escPhoto: '',
+          afterPhoto: ''
+        });
+      }
+
+      // Attach Pass 1 After Photo & Citizen Escalation Photo when reopened by Management
+      var crewMap = JSON.parse($window.localStorage.getItem(CREW_SYNC_KEY) || '{}');
+      var escMap = JSON.parse($window.localStorage.getItem('ck_demo_escalations_v1') || '{}');
+      var assignMap = JSON.parse($window.localStorage.getItem('ck_demo_mgmt_assign_v1') || '{}');
+      var reworkMap = JSON.parse($window.localStorage.getItem('ck_demo_rework_done_v1') || '{}');
+
+      var reassign = assignMap[sub.id];
+      if (reassign) {
+        c.data.tasks.forEach(function(t) {
+          if (t.number === sub.id) {
+            t.reopenCount = 1;
+            t.assignedName = reassign.crew;
+            t.short_description = '[REOPENED] ' + t.short_description.replace(/^\[REOPENED\]\s*/, '');
+            if (crewMap[sub.id] && crewMap[sub.id].afterPhoto) t.prevAfterPhoto = crewMap[sub.id].afterPhoto;
+            if (escMap[sub.id] && escMap[sub.id].escPhoto) t.escPhoto = escMap[sub.id].escPhoto;
+            if (reassign.note) {
+              t.description = 'SUPERVISOR NOTE: ' + reassign.note + ' — Original issue: ' + (sub.description || t.description);
+            }
+            if (!reassign.started && !reworkMap[sub.id]) {
+              t.state = 'New';
+              t.afterPhoto = '';
+            }
+          }
+        });
+      }
+
+      var hasNotif = c.data.notifications.some(function(n) { return n.ticketNumber === sub.id; });
+      if (!hasNotif) {
+        c.data.notifications.unshift({
+          sys_id: 'notif_' + sub.id,
+          ticketNumber: sub.id,
+          title: 'New Dispatch: ' + (sub.shortDesc || 'Civic Complaint'),
+          location: (sub.landmark ? sub.landmark + ', ' : '') + (sub.ward || 'Ward 12'),
+          time: 'Just now',
+          unread: true
+        });
+      }
+    } catch (e) {}
+  }
+
+  syncCitizenTicketIntoCrew();
+
+  c.getFirstNewTask = function() {
+    var list = c.data.tasks || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].state === 'New') return list[i];
+    }
+    return null;
+  };
+
+  c.triggerDispatchPopup = function(task) { c.dispatchPopupTask = task; };
+  c.closeDispatchPopup = function() { c.dispatchPopupTask = null; };
+  c.viewBeforeFromPopup = function() {
+    var t = c.dispatchPopupTask;
+    c.dispatchPopupTask = null;
+    if (t) c.openPhotoModal(t);
+  };
+
+  $timeout(function() {
+    var firstNew = c.getFirstNewTask();
+    if (firstNew) c.dispatchPopupTask = firstNew;
+  }, 600);
 
   c.tabs = [
     { key: 'all', label: 'All Incidents' },
@@ -26,12 +189,12 @@
   ];
 
   spUtil.recordWatch($scope, 'x_snc_citykonnect_civic_request', '', function() {
-    c.server.update();
+    c.server.update().then(function() { syncCitizenTicketIntoCrew(); });
   });
 
   c.showToast = function(msg) {
     c.toastMsg = msg;
-    $timeout(function() { c.toastMsg = ''; }, 3500);
+    $timeout(function() { c.toastMsg = ''; }, 4000);
   };
 
   c.unreadCount = function() {
@@ -44,7 +207,9 @@
     c.searchQuery = notif.ticketNumber;
     if (notif.unread) {
       notif.unread = false;
-      c.server.get({ action: 'mark_notif_read', notif_id: notif.sys_id });
+      if (notif.sys_id && notif.sys_id.indexOf('notif_') !== 0) {
+        c.server.get({ action: 'mark_notif_read', notif_id: notif.sys_id });
+      }
     }
   };
 
@@ -74,12 +239,35 @@
   };
 
   c.claimTask = function(task) {
+    var timers = getTimerStore();
+    timers[task.number] = { startedAt: Date.now() };
+    saveTimerStore(timers);
+
+    if (task.reopenCount > 0) {
+      try {
+        var assignMap = JSON.parse($window.localStorage.getItem('ck_demo_mgmt_assign_v1') || '{}');
+        if (assignMap[task.number]) {
+          assignMap[task.number].started = true;
+          $window.localStorage.setItem('ck_demo_mgmt_assign_v1', JSON.stringify(assignMap));
+        }
+      } catch (e) {}
+    }
+
+    if (task.sys_id && task.sys_id.indexOf('demo_') === 0) {
+      task.state = 'In Progress';
+      task.assignedToMe = true;
+      task.assignedName = c.data.workerName || 'Road Crew';
+      c.showToast('Arrival logged for ' + task.number + '. On-site work timer started!');
+      return;
+    }
+
     c.isSaving = true;
     c.server.get({ action: 'claim', sys_id: task.sys_id }).then(function(res) {
       c.data.tasks = res.data.tasks;
       c.data.notifications = res.data.notifications;
+      syncCitizenTicketIntoCrew();
       c.isSaving = false;
-      c.showToast(task.number + ' started and moved to In Progress.');
+      c.showToast('Arrival logged for ' + task.number + '. On-site work timer started!');
     });
   };
 
@@ -132,7 +320,10 @@
   };
 
   c.closeAfterCamera = function() {
-    c.stopCamera();
+    if (c.cameraStream) {
+      c.cameraStream.getTracks().forEach(function(tr) { tr.stop(); });
+      c.cameraStream = null;
+    }
     c.cameraTask = null;
     c.capturedDataUrl = '';
   };
@@ -150,7 +341,7 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = '#adb5bd';
       ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('ONSITE COMPLETED ROAD SURFACE (' + c.cameraTask.number + ')', 40, 190);
+      ctx.fillText('ONSITE COMPLETED SITE SURFACE (' + c.cameraTask.number + ')', 40, 190);
     }
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
@@ -166,8 +357,11 @@
     ctx.fillText('LAT: ' + c.gpsCoords.lat + ' | LNG: ' + c.gpsCoords.lng + ' | ' + nowStr, 16, canvas.height - 30);
     ctx.fillText('WORKER: ' + c.data.workerName, 16, canvas.height - 10);
 
-    c.capturedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
-    c.stopCamera();
+    c.capturedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    if (c.cameraStream) {
+      c.cameraStream.getTracks().forEach(function(tr) { tr.stop(); });
+      c.cameraStream = null;
+    }
   };
 
   c.captureLiveFrame = function() {
@@ -190,13 +384,57 @@
     }
   };
 
+  // Sync Pass 1 resolution AND After Photo back to Citizen Dashboard & Management
+  function syncResolutionToCitizen(ticketNum, durationStr, photoDataUrl) {
+    try {
+      var map = JSON.parse($window.localStorage.getItem(CREW_SYNC_KEY) || '{}');
+      map[ticketNum] = {
+        resolved: true,
+        resolvedAt: fmtNow(),
+        workerName: (c.data.workerName || 'Ramesh Kumar') + ' (Field team)',
+        note: 'Field crew resolved the issue on site (Work duration: ' + durationStr + ') and uploaded geo-stamped completion proof.',
+        afterPhoto: photoDataUrl || ''
+      };
+      $window.localStorage.setItem(CREW_SYNC_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+
   c.submitAfterProof = function() {
     if (!c.cameraTask || !c.capturedDataUrl) return;
-    var num = c.cameraTask.number;
-    var sysId = c.cameraTask.sys_id;
+    var targetTask = c.cameraTask;
+    var num = targetTask.number;
+    var sysId = targetTask.sys_id;
     var photo = c.capturedDataUrl;
 
+    var timers = getTimerStore();
+    var elapsed = (timers[num] && timers[num].startedAt) ? (Date.now() - timers[num].startedAt) : 134000;
+    var durationStr = formatDuration(elapsed);
+    timers[num] = { durationText: durationStr };
+    saveTimerStore(timers);
+
+    if (targetTask.reopenCount > 0) {
+      try {
+        var rw = JSON.parse($window.localStorage.getItem('ck_demo_rework_done_v1') || '{}');
+        rw[num] = {
+          completedAt: fmtNow(),
+          duration: durationStr,
+          reworkAfterPhoto: photo
+        };
+        $window.localStorage.setItem('ck_demo_rework_done_v1', JSON.stringify(rw));
+      } catch (e) {}
+    } else {
+      syncResolutionToCitizen(num, durationStr, photo);
+    }
+
     c.closeAfterCamera();
+
+    if (sysId && sysId.indexOf('demo_') === 0) {
+      targetTask.afterPhoto = photo;
+      targetTask.state = 'Closed';
+      c.showToast(num + ' completed in ' + durationStr + ' & synced!');
+      return;
+    }
+
     c.isSaving = true;
     c.showToast('Uploading geo-stamped proof for ' + num + '...');
 
@@ -207,143 +445,242 @@
     }).then(function(res) {
       c.data.tasks = res.data.tasks;
       c.data.notifications = res.data.notifications;
+      syncCitizenTicketIntoCrew();
       c.isSaving = false;
-      c.showToast(num + ' saved & sent for review!');
+      c.showToast(num + ' completed in ' + durationStr + ' & synced!');
     });
   };
 
   c.approveAndClose = function(task) {
+    var dur = c.getCompletedDuration(task.number);
+    if (task.reopenCount > 0) {
+      try {
+        var rw = JSON.parse($window.localStorage.getItem('ck_demo_rework_done_v1') || '{}');
+        rw[task.number] = {
+          completedAt: fmtNow(),
+          duration: dur,
+          reworkAfterPhoto: task.afterPhoto || ''
+        };
+        $window.localStorage.setItem('ck_demo_rework_done_v1', JSON.stringify(rw));
+      } catch (e) {}
+    } else {
+      syncResolutionToCitizen(task.number, dur, task.afterPhoto || '');
+    }
+
+    if (task.sys_id && task.sys_id.indexOf('demo_') === 0) {
+      task.state = 'Closed';
+      c.showToast(task.number + ' verified & closed.');
+      return;
+    }
+
     c.isSaving = true;
     c.server.get({ action: 'approve_close', sys_id: task.sys_id }).then(function(res) {
       c.data.tasks = res.data.tasks;
+      syncCitizenTicketIntoCrew();
       c.isSaving = false;
       c.showToast(task.number + ' verified & closed.');
     });
   };
-}]]></client_script>
+
+  $scope.$on('$destroy', function() {
+    if (tickPromise) $interval.cancel(tickPromise);
+    if (c.cameraStream) {
+      c.cameraStream.getTracks().forEach(function(tr) { tr.stop(); });
+    }
+  });
+};]]></client_script>
         <controller_as>c</controller_as>
-        <css>.ck-crew-wrap {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 12px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-.crew-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #14213d;
-  color: #fff;
-  padding: 14px 16px;
-  border-radius: 10px;
-  margin-bottom: 14px;
-}
-.crew-title { margin: 0; font-weight: 700; font-size: 18px; }
-.badge-crew {
-  background: #fca311;
-  color: #14213d;
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  margin-left: 6px;
-}
-.crew-sub { color: #cbd5e1; }
-.notif-box { position: relative; }
-.btn-notif { position: relative; border-radius: 8px; padding: 8px 12px; }
-.notif-dot {
-  position: absolute; top: -6px; right: -6px;
-  background: #e63946; color: #fff; font-size: 11px;
-  font-weight: 700; border-radius: 50%; padding: 2px 6px;
-}
-.notif-dropdown {
-  position: absolute; right: 0; top: 44px; width: 300px;
-  background: #fff; color: #1e293b; border-radius: 8px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.22); z-index: 999; border: 1px solid #e2e8f0;
-}
-.notif-head {
-  display: flex; justify-content: space-between; padding: 10px 12px;
-  border-bottom: 1px solid #e2e8f0; background: #f8fafc; border-radius: 8px 8px 0 0;
-}
-.notif-item { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
-.notif-item.unread { background: #fffbeb; }
-.notif-top { display: flex; justify-content: space-between; margin-bottom: 4px; }
-.status-strip {
-  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px;
-}
-.status-pill {
-  background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
-  padding: 8px 4px; text-align: center; cursor: pointer; transition: 0.15s;
-}
-.status-pill.active { background: #14213d; color: #fff; border-color: #14213d; }
-.pill-count { font-size: 18px; font-weight: 700; line-height: 1.2; }
-.pill-label { font-size: 11px; margin-top: 2px; }
-.search-bar { margin-bottom: 14px; }
-.task-card {
-  background: #fff; border: 1px solid #e2e8f0; border-left: 5px solid #2563eb;
-  border-radius: 10px; padding: 14px; margin-bottom: 14px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
-}
-.task-card.state-new { border-left-color: #e63946; }
-.task-card.state-in-progress { border-left-color: #f59e0b; }
-.task-card.state-pending-review { border-left-color: #8b5cf6; }
-.task-card.state-closed { border-left-color: #10b981; }
-.card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.ticket-num { font-weight: 700; font-size: 15px; color: #0f172a; margin-right: 6px; }
-.state-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; }
-.st-new { background: #fee2e2; color: #b91c1c; }
-.st-prog { background: #fef3c7; color: #b45309; }
-.st-rev { background: #ede9fe; color: #5b21b6; }
-.st-closed { background: #d1fae5; color: #065f46; }
-.prio-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; background: #f1f5f9; color: #475569; }
-.issue-heading { margin: 4px 0; font-size: 16px; font-weight: 700; color: #1e293b; }
-.cat-line { font-size: 12px; color: #64748b; margin-bottom: 10px; }
-.desc-box {
-  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
-  padding: 10px; margin-bottom: 10px;
-}
-.desc-title { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; }
-.desc-text { font-size: 13px; color: #1e293b; margin: 0; line-height: 1.45; }
-.desc-text.clamped {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.read-more { font-size: 12px; font-weight: 600; }
-.meta-grid { margin-bottom: 12px; font-size: 13px; }
-.meta-row { margin-bottom: 5px; display: flex; align-items: flex-start; gap: 8px; }
-.meta-row i { margin-top: 3px; width: 14px; text-align: center; }
-.action-dock { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
-.dock-btn { font-size: 12px; font-weight: 600; padding: 8px 4px; border-radius: 8px; }
-.cta-footer .btn-lg { font-size: 14px; font-weight: 700; border-radius: 8px; }
-.review-bar {
-  display: flex; justify-content: space-between; align-items: center;
-  background: #f5f3ff; color: #5b21b6; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
-}
-.closed-bar {
-  background: #ecfdf5; color: #047857; text-align: center;
-  padding: 8px; border-radius: 8px; font-weight: 700; font-size: 13px;
-}
-.ck-modal-backdrop {
-  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7);
-  display: flex; align-items: center; justify-content: center; z-index: 1050; padding: 14px;
-}
-.ck-modal-card {
-  background: #fff; width: 100%; max-width: 500px; border-radius: 12px; overflow: hidden;
-}
-.modal-head {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 12px 16px; background: #14213d; color: #fff;
-}
-.modal-head .close { color: #fff; opacity: 0.9; font-size: 22px; }
-.modal-body-pad { padding: 14px; }
-.evidence-img { width: 100%; border-radius: 8px; margin-top: 6px; border: 1px solid #cbd5e1; }
-.photo-block { margin-bottom: 12px; }
-.gps-strip {
-  background: #ecfdf5; color: #065f46; padding: 6px 10px; border-radius: 6px;
-  font-size: 12px; font-weight: 600; margin-bottom: 10px;
-}
-.camera-preview {
-  width: 100%; height: 240px; background: #0f172a; border-radius: 8px; object-fit: cover; margin-bottom: 10px;
-}
-.empty-state { text-align: center; padding: 30px; color: #64748b; }</css>
+        <css>.ck-crew-wrap {&#13;
+  max-width: 680px;&#13;
+  margin: 0 auto;&#13;
+  padding: 12px;&#13;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;&#13;
+}&#13;
+.crew-header {&#13;
+  display: flex;&#13;
+  justify-content: space-between;&#13;
+  align-items: center;&#13;
+  background: #14213d;&#13;
+  color: #fff;&#13;
+  padding: 14px 16px;&#13;
+  border-radius: 10px;&#13;
+  margin-bottom: 14px;&#13;
+}&#13;
+.crew-title { margin: 0; font-weight: 700; font-size: 18px; }&#13;
+.badge-crew {&#13;
+  background: #fca311;&#13;
+  color: #14213d;&#13;
+  font-size: 11px;&#13;
+  padding: 2px 7px;&#13;
+  border-radius: 4px;&#13;
+  margin-left: 6px;&#13;
+}&#13;
+.crew-sub { color: #cbd5e1; }&#13;
+.notif-box { position: relative; }&#13;
+.btn-notif { position: relative; border-radius: 8px; padding: 8px 12px; }&#13;
+.notif-dot {&#13;
+  position: absolute; top: -6px; right: -6px;&#13;
+  background: #e63946; color: #fff; font-size: 11px;&#13;
+  font-weight: 700; border-radius: 50%; padding: 2px 6px;&#13;
+}&#13;
+.notif-dropdown {&#13;
+  position: absolute; right: 0; top: 44px; width: 300px;&#13;
+  background: #fff; color: #1e293b; border-radius: 8px;&#13;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.22); z-index: 999; border: 1px solid #e2e8f0;&#13;
+}&#13;
+.notif-head {&#13;
+  display: flex; justify-content: space-between; padding: 10px 12px;&#13;
+  border-bottom: 1px solid #e2e8f0; background: #f8fafc; border-radius: 8px 8px 0 0;&#13;
+}&#13;
+.notif-item { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }&#13;
+.notif-item.unread { background: #fffbeb; }&#13;
+.notif-top { display: flex; justify-content: space-between; margin-bottom: 4px; }&#13;
+.status-strip {&#13;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px;&#13;
+}&#13;
+.status-pill {&#13;
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;&#13;
+  padding: 8px 4px; text-align: center; cursor: pointer; transition: 0.15s;&#13;
+}&#13;
+.status-pill.active { background: #14213d; color: #fff; border-color: #14213d; }&#13;
+.pill-count { font-size: 18px; font-weight: 700; line-height: 1.2; }&#13;
+.pill-label { font-size: 11px; margin-top: 2px; }&#13;
+.search-bar { margin-bottom: 14px; }&#13;
+.task-card {&#13;
+  background: #fff; border: 1px solid #e2e8f0; border-left: 5px solid #2563eb;&#13;
+  border-radius: 10px; padding: 14px; margin-bottom: 14px;&#13;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.05);&#13;
+}&#13;
+.task-card.state-new { border-left-color: #e63946; }&#13;
+.task-card.state-in-progress { border-left-color: #f59e0b; }&#13;
+.task-card.state-pending-review { border-left-color: #8b5cf6; }&#13;
+.task-card.state-closed { border-left-color: #10b981; }&#13;
+.card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }&#13;
+.ticket-num { font-weight: 700; font-size: 15px; color: #0f172a; margin-right: 6px; }&#13;
+.state-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; }&#13;
+.st-new { background: #fee2e2; color: #b91c1c; }&#13;
+.st-prog { background: #fef3c7; color: #b45309; }&#13;
+.st-rev { background: #ede9fe; color: #5b21b6; }&#13;
+.st-closed { background: #d1fae5; color: #065f46; }&#13;
+.prio-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; background: #f1f5f9; color: #475569; }&#13;
+.issue-heading { margin: 4px 0; font-size: 16px; font-weight: 700; color: #1e293b; }&#13;
+.cat-line { font-size: 12px; color: #64748b; margin-bottom: 10px; }&#13;
+.desc-box {&#13;
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;&#13;
+  padding: 10px; margin-bottom: 10px;&#13;
+}&#13;
+.desc-title { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; }&#13;
+.desc-text { font-size: 13px; color: #1e293b; margin: 0; line-height: 1.45; }&#13;
+.desc-text.clamped {&#13;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;&#13;
+}&#13;
+.read-more { font-size: 12px; font-weight: 600; }&#13;
+.meta-grid { margin-bottom: 12px; font-size: 13px; }&#13;
+.meta-row { margin-bottom: 5px; display: flex; align-items: flex-start; gap: 8px; }&#13;
+.meta-row i { margin-top: 3px; width: 14px; text-align: center; }&#13;
+.action-dock { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }&#13;
+.dock-btn { font-size: 12px; font-weight: 600; padding: 8px 4px; border-radius: 8px; }&#13;
+.cta-footer .btn-lg { font-size: 14px; font-weight: 700; border-radius: 8px; }&#13;
+.review-bar {&#13;
+  display: flex; justify-content: space-between; align-items: center;&#13;
+  background: #f5f3ff; color: #5b21b6; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;&#13;
+}&#13;
+.closed-bar {&#13;
+  background: #ecfdf5; color: #047857; text-align: center;&#13;
+  padding: 8px; border-radius: 8px; font-weight: 700; font-size: 13px;&#13;
+}&#13;
+.ck-modal-backdrop {&#13;
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7);&#13;
+  display: flex; align-items: center; justify-content: center; z-index: 1050; padding: 14px;&#13;
+}&#13;
+.ck-modal-card {&#13;
+  background: #fff; width: 100%; max-width: 500px; border-radius: 12px; overflow: hidden;&#13;
+}&#13;
+.modal-head {&#13;
+  display: flex; justify-content: space-between; align-items: center;&#13;
+  padding: 12px 16px; background: #14213d; color: #fff;&#13;
+}&#13;
+.modal-head .close { color: #fff; opacity: 0.9; font-size: 22px; }&#13;
+.modal-body-pad { padding: 14px; }&#13;
+.evidence-img { width: 100%; border-radius: 8px; margin-top: 6px; border: 1px solid #cbd5e1; }&#13;
+.photo-block { margin-bottom: 12px; }&#13;
+.gps-strip {&#13;
+  background: #ecfdf5; color: #065f46; padding: 6px 10px; border-radius: 6px;&#13;
+  font-size: 12px; font-weight: 600; margin-bottom: 10px;&#13;
+}&#13;
+.camera-preview {&#13;
+  width: 100%; height: 240px; background: #0f172a; border-radius: 8px; object-fit: cover; margin-bottom: 10px;&#13;
+}&#13;
+.empty-state { text-align: center; padding: 30px; color: #64748b; }&#13;
+&#13;
+.onsite-timer-bar {&#13;
+  display: flex;&#13;
+  justify-content: space-between;&#13;
+  align-items: center;&#13;
+  background: #fffbeb;&#13;
+  border: 1px solid #fcd34d;&#13;
+  color: #92400e;&#13;
+  padding: 8px 12px;&#13;
+  border-radius: 8px;&#13;
+  font-size: 12px;&#13;
+  margin-bottom: 10px;&#13;
+}&#13;
+.timer-clock {&#13;
+  font-family: monospace;&#13;
+  font-size: 14px;&#13;
+  font-weight: 700;&#13;
+  background: #92400e;&#13;
+  color: #fff;&#13;
+  padding: 2px 8px;&#13;
+  border-radius: 4px;&#13;
+}&#13;
+.dispatch-card {&#13;
+  border-top: 6px solid #fca311;&#13;
+}&#13;
+.dispatch-head {&#13;
+  display: flex;&#13;
+  justify-content: space-between;&#13;
+  align-items: flex-start;&#13;
+  padding: 14px 16px;&#13;
+  background: #14213d;&#13;
+  color: #fff;&#13;
+}&#13;
+.dispatch-head .close {&#13;
+  color: #fff;&#13;
+  opacity: 0.9;&#13;
+  font-size: 24px;&#13;
+}&#13;
+.dispatch-pill {&#13;
+  background: #fca311;&#13;
+  color: #14213d;&#13;
+  font-size: 10px;&#13;
+  font-weight: 800;&#13;
+  padding: 2px 8px;&#13;
+  border-radius: 4px;&#13;
+  letter-spacing: 0.5px;&#13;
+}&#13;
+.dispatch-highlight {&#13;
+  background: #f8fafc;&#13;
+  border-left: 4px solid #fca311;&#13;
+  padding: 10px 12px;&#13;
+  border-radius: 6px;&#13;
+  margin-bottom: 10px;&#13;
+}&#13;
+.mock-before-box {&#13;
+  background: #1e293b;&#13;
+  color: #e2e8f0;&#13;
+  border-radius: 8px;&#13;
+  padding: 24px 14px;&#13;
+  text-align: center;&#13;
+  margin-top: 6px;&#13;
+  position: relative;&#13;
+}&#13;
+.mock-before-stamp {&#13;
+  font-family: monospace;&#13;
+  font-size: 11px;&#13;
+  color: #4ade80;&#13;
+  margin-bottom: 10px;&#13;
+}</css>
         <data_table>sp_instance</data_table>
         <demo_data/>
         <description/>
@@ -384,10 +721,9 @@
 
       if (input.action === 'complete_with_photo' && input.photoDataUrl) {
         var base64Data = input.photoDataUrl.split(',')[1];
-        var bytes = GlideStringUtil.base64DecodeAsBytes(base64Data);
         var attachment = new GlideSysAttachment();
         var fileName = 'AFTER_' + (req.getValue('number') || req.getUniqueValue().substring(0, 8)) + '_' + new GlideDateTime().getNumericValue() + '.jpg';
-        var attSysId = attachment.write(req, fileName, 'image/jpeg', bytes);
+        var attSysId = attachment.writeBase64(req, fileName, 'image/jpeg', base64Data);
 
         req.setValue('u_after_photo_id', attSysId);
         req.setValue('u_workflow_state', 'Pending Review');
@@ -471,15 +807,16 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-13 06:59:25</sys_created_on>
         <sys_id>ddd45b36f9c513107f4418491e2abb83</sys_id>
-        <sys_mod_count>2</sys_mod_count>
+        <sys_mod_count>9</sys_mod_count>
         <sys_name>CK Crew Tasks</sys_name>
         <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
         <sys_policy/>
         <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
         <sys_update_name>sp_widget_ddd45b36f9c513107f4418491e2abb83</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-13 07:39:09</sys_updated_on>
-        <template><![CDATA[<div class="ck-crew-wrap" ng-if="!c.data.hasAccess">
+        <sys_updated_on>2026-12-14 14:26:18</sys_updated_on>
+        <template><![CDATA[```html
+<div class="ck-crew-wrap" ng-if="!c.data.hasAccess">
   <div class="alert alert-danger">Access Denied: Requires <b>x_snc_citykonnect.crew</b> or <b>admin</b> role.</div>
 </div>
 
@@ -490,7 +827,11 @@
       <small class="crew-sub">{{c.data.workerName}}</small>
     </div>
 
-    <div class="notif-box">
+    <div class="notif-box" style="display:flex; gap:8px; align-items:center;">
+      <button class="btn btn-xs btn-warning" ng-if="c.getFirstNewTask()" ng-click="c.triggerDispatchPopup(c.getFirstNewTask())" title="Replay incoming dispatch alert">
+        <i class="fa fa-bolt"></i> Dispatch Alert
+      </button>
+
       <button class="btn btn-default btn-notif" ng-click="c.showNotifs = !c.showNotifs">
         <i class="fa fa-bell"></i>
         <span class="notif-dot" ng-if="c.unreadCount() > 0">{{c.unreadCount()}}</span>
@@ -561,6 +902,12 @@
     <h4 class="issue-heading">{{t.short_description}}</h4>
     <div class="cat-line"><i class="fa fa-wrench"></i> {{t.category}} • Registered {{t.reportedAt}}</div>
 
+    <!-- Live On-Site Work Timer Strip -->
+    <div class="onsite-timer-bar" ng-if="t.state === 'In Progress'">
+      <span><i class="fa fa-clock-o fa-spin"></i> <b>Arrived on Site</b> • Work in progress</span>
+      <span class="timer-clock">{{c.getElapsedText(t.number)}}</span>
+    </div>
+
     <div class="desc-box">
       <div class="desc-title"><i class="fa fa-file-text-o"></i> Complaint Description</div>
       <p class="desc-text" ng-class="{'clamped': !c.expandedDesc[t.sys_id]}">{{t.description}}</p>
@@ -587,7 +934,7 @@
 
     <div class="action-dock">
       <button class="btn btn-default dock-btn" ng-click="c.openPhotoModal(t)">
-        <i class="fa fa-camera"></i> {{t.afterPhoto ? 'Before & After' : 'Before Photo'}}
+        <i class="fa fa-camera"></i> {{(t.escPhoto || t.prevAfterPhoto) ? 'Evidence Photos' : (t.afterPhoto ? 'Before & After' : 'Before Photo')}}
       </button>
       <a class="btn btn-default dock-btn" ng-href="tel:{{t.citizenPhone}}" ng-disabled="!t.citizenPhone">
         <i class="fa fa-phone text-success"></i> Call Citizen
@@ -601,21 +948,21 @@
     <div class="cta-footer">
       <button class="btn btn-primary btn-block btn-lg" ng-if="t.state === 'New'"
               ng-disabled="c.isSaving" ng-click="c.claimTask(t)">
-        <i class="fa fa-play-circle"></i> Start Work
+        <i class="fa fa-map-pin"></i> Arrived on Site &amp; Start Work
       </button>
 
       <button class="btn btn-success btn-block btn-lg" ng-if="t.state === 'In Progress'"
               ng-disabled="c.isSaving" ng-click="c.openAfterCamera(t)">
-        <i class="fa fa-check-square-o"></i> Complete & Capture Geo-Stamped After Photo
+        <i class="fa fa-check-square-o"></i> Complete &amp; Capture Geo-Stamped After Photo
       </button>
 
       <div class="review-bar" ng-if="t.state === 'Pending Review'">
-        <span><i class="fa fa-clock-o"></i> After-photo uploaded • Pending Review</span>
-        <button class="btn btn-xs btn-default" ng-click="c.approveAndClose(t)">Verify & Close</button>
+        <span><i class="fa fa-clock-o"></i> Done in {{c.getCompletedDuration(t.number)}} • Synced to Citizen</span>
+        <button class="btn btn-xs btn-default" ng-click="c.approveAndClose(t)">Verify &amp; Close</button>
       </div>
 
       <div class="closed-bar" ng-if="t.state === 'Closed'">
-        <i class="fa fa-check-circle"></i> Reviewed & Closed
+        <i class="fa fa-check-circle"></i> Completed &amp; Closed ({{c.getCompletedDuration(t.number)}})
       </div>
     </div>
   </div>
@@ -624,6 +971,53 @@
     No complaints found in this filter.
   </div>
 
+  <!-- ================= POPUP: INCOMING AUTO-DISPATCH ALERT ================= -->
+  <div class="ck-modal-backdrop" ng-if="c.dispatchPopupTask" ng-click="c.closeDispatchPopup()">
+    <div class="ck-modal-card dispatch-card" ng-click="$event.stopPropagation()">
+      <div class="dispatch-head">
+        <div>
+          <span class="dispatch-pill">{{c.dispatchPopupTask.reopenCount > 0 ? 'REOPENED ESCALATION DISPATCH' : 'AUTO-DISPATCH ASSIGNED'}}</span>
+          <h4 style="margin:6px 0 0; font-weight:700;">{{c.dispatchPopupTask.reopenCount > 0 ? 'Re-Assigned Task' : 'New Field Task'}}: {{c.dispatchPopupTask.number}}</h4>
+        </div>
+        <button class="close" ng-click="c.closeDispatchPopup()">&times;</button>
+      </div>
+      <div class="modal-body-pad">
+        <div class="dispatch-highlight">
+          <div style="font-size:15px; font-weight:700; color:#0f172a;">{{c.dispatchPopupTask.short_description}}</div>
+          <div style="font-size:12px; color:#475569; margin-top:4px;">
+            <i class="fa fa-map-marker text-danger"></i> {{c.dispatchPopupTask.location}}
+          </div>
+          <div style="font-size:12px; color:#64748b; margin-top:4px;">
+            <b>Category:</b> {{c.dispatchPopupTask.category}} &bull; <b>Urgency:</b> {{c.dispatchPopupTask.priority}}
+          </div>
+        </div>
+
+        <p style="font-size:13px; color:#334155; margin-bottom:12px;">
+          {{c.dispatchPopupTask.description}}
+        </p>
+
+        <div class="row" style="margin-bottom:8px;">
+          <div class="col-xs-6">
+            <button class="btn btn-default btn-block" ng-click="c.viewBeforeFromPopup()">
+              <i class="fa fa-camera"></i> {{(c.dispatchPopupTask.escPhoto || c.dispatchPopupTask.prevAfterPhoto) ? 'View 3 Evidence Photos' : 'View Before Photo'}}
+            </button>
+          </div>
+          <div class="col-xs-6">
+            <a class="btn btn-info btn-block" target="_blank"
+               ng-href="https://www.google.com/maps/dir/?api=1&destination={{c.dispatchPopupTask.lat}},{{c.dispatchPopupTask.lng}}">
+              <i class="fa fa-location-arrow"></i> Navigate Now
+            </a>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-block btn-lg" ng-click="c.closeDispatchPopup()">
+          Acknowledge Task
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= POPUP: BEFORE, ESCALATION & AFTER PHOTO EVIDENCE ================= -->
   <div class="ck-modal-backdrop" ng-if="c.photoModalTask" ng-click="c.closePhotoModal()">
     <div class="ck-modal-card" ng-click="$event.stopPropagation()">
       <div class="modal-head">
@@ -632,15 +1026,28 @@
       </div>
       <div class="modal-body-pad">
         <div class="photo-block">
-          <span class="label label-warning">BEFORE PHOTO ({{c.photoModalTask.citizenName}})</span>
+          <span class="label label-warning">1. INITIAL BEFORE PHOTO ({{c.photoModalTask.citizenName}})</span>
           <img ng-if="c.photoModalTask.beforePhoto" ng-src="{{c.photoModalTask.beforePhoto}}" class="img-responsive evidence-img">
-          <p class="text-muted" ng-if="!c.photoModalTask.beforePhoto" style="margin-top:8px;">
-            No before photo attached to this complaint.
-          </p>
+          <div ng-if="!c.photoModalTask.beforePhoto" class="mock-before-box">
+            <div class="mock-before-stamp">GEO-VERIFIED CITIZEN CAPTURE &bull; {{c.photoModalTask.lat}}, {{c.photoModalTask.lng}}</div>
+            <i class="fa fa-road" style="font-size:34px; color:#f59e0b; margin-bottom:6px;"></i>
+            <div><b>Verified Site Evidence ({{c.photoModalTask.number}})</b></div>
+            <small>{{c.photoModalTask.location}}</small>
+          </div>
         </div>
 
-        <div class="photo-block" ng-if="c.photoModalTask.afterPhoto">
-          <span class="label label-success">AFTER PHOTO (Geo-Stamped Onsite Proof)</span>
+        <div class="photo-block" ng-if="c.photoModalTask.prevAfterPhoto" style="margin-top:12px;">
+          <span class="label label-success">2. PREVIOUS CREW COMPLETION PHOTO (PASS 1)</span>
+          <img ng-src="{{c.photoModalTask.prevAfterPhoto}}" class="img-responsive evidence-img" style="border:2px solid #22c55e;">
+        </div>
+
+        <div class="photo-block" ng-if="c.photoModalTask.escPhoto" style="margin-top:12px;">
+          <span class="label label-danger">3. CITIZEN ESCALATION EVIDENCE (UNRESOLVED AREA TO FIX)</span>
+          <img ng-src="{{c.photoModalTask.escPhoto}}" class="img-responsive evidence-img" style="border:2px solid #ef4444;">
+        </div>
+
+        <div class="photo-block" ng-if="c.photoModalTask.afterPhoto" style="margin-top:12px;">
+          <span class="label label-success">{{c.photoModalTask.reopenCount > 0 ? '4. RE-WORK AFTER PHOTO (PASS 2 GEO-STAMPED PROOF)' : '2. AFTER PHOTO (GEO-STAMPED ONSITE PROOF)'}}</span>
           <img ng-src="{{c.photoModalTask.afterPhoto}}" class="img-responsive evidence-img">
         </div>
 
@@ -651,6 +1058,7 @@
     </div>
   </div>
 
+  <!-- ================= POPUP: GEO-STAMPED AFTER CAMERA ================= -->
   <div class="ck-modal-backdrop" ng-if="c.cameraTask">
     <div class="ck-modal-card" ng-click="$event.stopPropagation()">
       <div class="modal-head">
@@ -665,7 +1073,7 @@
         <div ng-if="!c.capturedDataUrl">
           <video id="crewVideoFeed" autoplay playsinline class="camera-preview"></video>
           <button class="btn btn-primary btn-block" ng-click="c.captureLiveFrame()">
-            <i class="fa fa-camera"></i> Capture & Stamp GPS Photo
+            <i class="fa fa-camera"></i> Capture &amp; Stamp GPS Photo
           </button>
           <label class="btn btn-default btn-block" style="margin-top:8px;">
             <i class="fa fa-upload"></i> Or Upload Site Photo to Geo-Stamp
@@ -682,7 +1090,7 @@
             </div>
             <div class="col-xs-6">
               <button class="btn btn-success btn-block" ng-click="c.submitAfterProof()">
-                Save & Submit for Review
+                Complete &amp; Close Task
               </button>
             </div>
           </div>
@@ -692,7 +1100,9 @@
       </div>
     </div>
   </div>
-</div>]]></template>
+</div>
+
+```]]></template>
     </sp_widget>
     <sys_es_latest_script action="INSERT_OR_UPDATE">
         <id>ddd45b36f9c513107f4418491e2abb83</id>

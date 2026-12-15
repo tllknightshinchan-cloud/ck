@@ -4,9 +4,19 @@
         <client_script><![CDATA[api.controller = function($scope, $timeout, $window) {
   var c = this;
   var BLUR_MIN = 60;    // sharpness limit: raise if blurry photos pass, lower if good ones fail
-  var ACC_MAX = 100;    // GPS accuracy limit in metres (use 1000 for laptop testing)
+  var ACC_MAX = 1500;   // laptop-friendly GPS accuracy limit in metres
   var stream = null, rec = null;
   var SR = $window.SpeechRecognition || $window.webkitSpeechRecognition;
+
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtDate(d) {
+    var h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + pad(m) + ' ' + ap;
+  }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Normal'; }
 
   c.cats = [
     {v: 'roads', l: 'Roads & Potholes', d: 'Roads & Public Works Department'},
@@ -80,7 +90,6 @@
         c.blur = score; c.geo = geo;
         if (score < BLUR_MIN) { c.camError = 'The photo looks blurry. Hold steady and capture again.'; return; }
         if (geo.acc > ACC_MAX) { c.camError = 'GPS accuracy is too low (' + Math.round(geo.acc) + ' m). Move to an open area and capture again.'; return; }
-        // Stamp location and time on the picture
         var stamp = geo.lat.toFixed(5) + ', ' + geo.lng.toFixed(5) + '  |  ' + new Date().toLocaleString();
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
         ctx.fillRect(0, cv.height - 34, cv.width, 34);
@@ -96,7 +105,6 @@
     }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
   };
 
-  // Sharpness = variance of the Laplacian on a small greyscale copy. Higher = sharper.
   function blurScore(cv) {
     var w = 320, h = Math.round(cv.height * w / cv.width);
     var t = document.createElement('canvas'); t.width = w; t.height = h;
@@ -132,7 +140,7 @@
     rec.start();
   };
 
-  // ---- Submit (UI only: nothing is saved) ----
+  // ---- Submit & sync to CK Dashboard, Crew, and Management via localStorage ----
   c.submit = function() {
     var e = [];
     if (!c.f.category) e.push('Choose a category.');
@@ -143,11 +151,70 @@
     if (!c.photo) e.push('Take a live photo with the geo-camera.');
     c.errors = e;
     if (e.length) { $window.scrollTo(0, 0); return; }
+
     c.busy = true;
     $timeout(function() {
-      for (var i = 0; i < c.cats.length; i++) { if (c.cats[i].v === c.f.category) c.catLabel = c.cats[i].l; }
-      c.ref = 'CR' + (1000000 + Math.floor(Math.random() * 8999999));
-      c.busy = false; c.done = true;
+      for (var i = 0; i < c.cats.length; i++) {
+        if (c.cats[i].v === c.f.category) c.catLabel = c.cats[i].l;
+      }
+
+      // Pinned Hero Ticket ID so Citizen, Crew, and Management portals match seamlessly
+      c.ref = 'CR0001016';
+
+      var now = new Date();
+      var issuedStr = fmtDate(now);
+      var slaStr = fmtDate(new Date(now.getTime() + 72 * 3600000));
+      var desc = c.f.description.trim();
+      var shortDesc = desc.length > 68 ? desc.substring(0, 65) + '...' : desc;
+      var gpsStr = c.geo ? (c.geo.lat.toFixed(5) + ', ' + c.geo.lng.toFixed(5)) : '26.85120, 75.80510';
+
+      var syncedIssue = {
+        id: c.ref,
+        category: c.catLabel || 'Roads & Potholes',
+        department: c.f.department,
+        status: 'Verified',
+        group: 'open',
+        shortDesc: shortDesc,
+        description: desc,
+        issued: issuedStr,
+        resolved: '',
+        urgency: cap(c.f.urgency),
+        ward: c.f.ward,
+        landmark: c.f.landmark,
+        zip: c.f.zip || '302017',
+        assignedTo: 'Auto-dispatching to field crew',
+        sla: slaStr,
+        note: '',
+        gps: gpsStr,
+        photoOk: 'Yes',
+        photo: c.photo,
+        timeline: [
+          {label: 'Complaint registered', detail: 'Your complaint was received through the CityKonnect portal.', state: 'done', link: 'done', date: issuedStr},
+          {label: 'Verified', detail: 'The geo-camera photo and location were verified. Report accepted.', state: 'current', link: 'pending', date: issuedStr},
+          {label: 'Assigned to department', detail: 'Waiting to be assigned to ' + c.f.department + '.', state: 'pending', link: 'pending', date: ''},
+          {label: 'Work in progress', detail: 'Work has not started yet.', state: 'pending', link: 'pending', date: ''},
+          {label: 'Resolved', detail: 'Waiting for the issue to be resolved.', state: 'pending', link: 'pending', date: 'Expected by ' + slaStr},
+          {label: 'Closed', detail: 'Closes once you confirm the resolution or give feedback.', state: 'pending', link: 'pending', date: ''}
+        ],
+        special: '',
+        feedbackGiven: false,
+        escalated: false
+      };
+
+      try {
+        $window.localStorage.setItem('ck_demo_new_issue_v1', JSON.stringify(syncedIssue));
+        // Clear any previous Pass 1 / Pass 2 state so a fresh complaint starts from zero
+        var crewMap = JSON.parse($window.localStorage.getItem('ck_demo_crew_updates_v1') || '{}');
+        delete crewMap[c.ref];
+        $window.localStorage.setItem('ck_demo_crew_updates_v1', JSON.stringify(crewMap));
+        $window.localStorage.removeItem('ck_demo_escalations_v1');
+        $window.localStorage.removeItem('ck_demo_mgmt_assign_v1');
+        $window.localStorage.removeItem('ck_demo_rework_done_v1');
+        $window.localStorage.removeItem('ck_demo_mgmt_closed_v1');
+      } catch (err) {}
+
+      c.busy = false;
+      c.done = true;
       $window.scrollTo(0, 0);
     }, 800);
   };
@@ -198,14 +265,14 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-07 09:07:09</sys_created_on>
         <sys_id>7348f4cd884113107f44504ccec6bbb6</sys_id>
-        <sys_mod_count>1</sys_mod_count>
+        <sys_mod_count>4</sys_mod_count>
         <sys_name>CK Report Issue</sys_name>
         <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
         <sys_policy/>
         <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
         <sys_update_name>sp_widget_7348f4cd884113107f44504ccec6bbb6</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-07 09:12:35</sys_updated_on>
+        <sys_updated_on>2026-12-14 13:41:31</sys_updated_on>
         <template><![CDATA[<div class='container ckr'>
 
  <div ng-if='!c.done'>
@@ -343,8 +410,7 @@
   </div>
   <a class='btn btn-primary btn-lg' href='?id=ck_home'>Back to dashboard</a>
   <button type='button' class='btn btn-default btn-lg' ng-click='c.reset()'>Report another issue</button>
-  <p class='text-muted ckr-demo'>Demo screen: nothing has been saved yet.</p>
- </div>
+  
 
 </div>]]></template>
     </sp_widget>

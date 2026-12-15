@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
     <sp_widget action="INSERT_OR_UPDATE">
         <category>custom</category>
-        <client_script><![CDATA[api.controller = function($timeout, $window) {
+        <client_script><![CDATA[api.controller = function($scope, $timeout, $window) {
   var c = this;
   c.view = 0;            // 0 = dashboard, 1 = issue list, 2 = issue details, 3 = live status
   c.prev = 0;
@@ -10,6 +10,7 @@
   c.modal = null;
   c.track = null;
   c.toast = '';
+  c.wardNotices = [];
   c.titles = {all: 'All issues', open: 'Open issues', prog: 'In progress issues', done: 'Resolved issues'};
 
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -21,14 +22,129 @@
     return DAYS[d.getDay()] + ', ' + pad(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + pad(m) + ' ' + ap;
   }
 
-  // Recalculates the numbers on the four dashboard cards
   function recount() {
     var n = {all: 0, open: 0, prog: 0, done: 0};
-    (c.data.issues || []).forEach(function(i) { n.all++; n[i.group]++; });
+    var catCount = {};
+    (c.data.issues || []).forEach(function(i) {
+      n.all++;
+      n[i.group]++;
+      catCount[i.category] = (catCount[i.category] || 0) + 1;
+    });
     (c.data.stats || []).forEach(function(s) { s.value = n[s.key]; });
+
+    var max = 1, name, cats = [];
+    for (name in catCount) { if (catCount[name] > max) max = catCount[name]; }
+    for (name in catCount) {
+      cats.push({label: name, count: catCount[name], w: Math.round(100 * catCount[name] / max) + '%'});
+    }
+    c.data.cats = cats;
+    c.data.recent = (c.data.issues || []).slice(0, 3);
   }
 
-  // Feedback given: issue becomes Closed in the list, details form and live status
+  function applyEscalatedState(i, reason, escAt, escPhoto) {
+    var tl = (i.timeline || []).slice(0, 3);
+    tl.forEach(function(t) { t.state = 'done'; t.link = 'done'; });
+    tl.push({label: 'Escalated to management', state: 'current', link: 'pending', date: escAt || fmtNow(),
+      detail: 'You escalated this issue directly to the Oversight Department. Reason: ' + reason});
+    tl.push({label: 'Work in progress', state: 'pending', link: 'pending', date: '',
+      detail: 'Waiting for management to re-assign the issue and restart the work.'});
+    tl.push({label: 'Resolved', state: 'pending', link: 'pending', date: '',
+      detail: 'Waiting for the issue to be resolved again.'});
+    tl.push({label: 'Closed', state: 'pending', link: 'pending', date: '',
+      detail: 'Closes once you confirm the resolution or give feedback.'});
+    i.timeline = tl;
+    i.status = 'Escalated';
+    i.group = 'prog';
+    i.resolved = '';
+    if (escPhoto) i.escPhoto = escPhoto;
+    i.assignedTo = 'Oversight Department (Management)';
+    i.special = 'You escalated this issue directly to the Oversight Department. It is back with management for review.';
+  }
+
+  function syncFromStorage() {
+    c.data.issues = c.data.issues || [];
+    try {
+      // Load Ward Outage Notices broadcast by Management
+      var rawNotices = $window.localStorage.getItem('ck_demo_ward_notices_v1');
+      if (rawNotices) {
+        c.wardNotices = JSON.parse(rawNotices) || [];
+      }
+
+      var rawNew = $window.localStorage.getItem('ck_demo_new_issue_v1');
+      if (rawNew) {
+        var newIssue = JSON.parse(rawNew);
+        if (newIssue && newIssue.id) {
+          c.data.issues = c.data.issues.filter(function(item) { return item.id !== newIssue.id; });
+          c.data.issues.unshift(newIssue);
+        }
+      }
+
+      // 1. Pass 1 Crew Resolution + After Photo
+      var crewMap = JSON.parse($window.localStorage.getItem('ck_demo_crew_updates_v1') || '{}');
+      c.data.issues.forEach(function(item) {
+        var u = crewMap[item.id];
+        if (u && u.resolved) {
+          item.status = 'Resolved';
+          item.group = 'done';
+          item.resolved = u.resolvedAt || fmtNow();
+          item.assignedTo = u.workerName || 'Ramesh Kumar (Field team)';
+          item.note = u.note || 'Issue resolved on site with geo-stamped photo proof.';
+          if (u.afterPhoto) item.afterPhoto = u.afterPhoto;
+          var tl = item.timeline || [];
+          for (var k = 0; k < tl.length; k++) {
+            if (k < 4) { tl[k].state = 'done'; tl[k].link = 'done'; }
+            else if (k === 4) {
+              tl[k].state = 'current';
+              tl[k].link = 'pending';
+              tl[k].date = item.resolved;
+              tl[k].detail = item.note;
+            } else {
+              tl[k].state = 'pending';
+              tl[k].link = 'pending';
+            }
+          }
+        }
+      });
+
+      // 2. Citizen Escalation + Escalation Photo
+      var escMap = JSON.parse($window.localStorage.getItem('ck_demo_escalations_v1') || '{}');
+      c.data.issues.forEach(function(item) {
+        var esc = escMap[item.id];
+        if (esc) {
+          item.escalated = true;
+          item.escalationReason = esc.reason || 'Escalated directly to Management.';
+          applyEscalatedState(item, item.escalationReason, esc.at, esc.escPhoto);
+        }
+      });
+
+      // 3. Pass 2 Rework Photo + Management Final Closure
+      var reworkMap = JSON.parse($window.localStorage.getItem('ck_demo_rework_done_v1') || '{}');
+      var mgmtClosed = JSON.parse($window.localStorage.getItem('ck_demo_mgmt_closed_v1') || '{}');
+      c.data.issues.forEach(function(item) {
+        if (reworkMap[item.id] && reworkMap[item.id].reworkAfterPhoto) {
+          item.reworkAfterPhoto = reworkMap[item.id].reworkAfterPhoto;
+        }
+        if (mgmtClosed[item.id]) {
+          item.status = 'Closed';
+          item.group = 'done';
+          item.special = '';
+          item.resolved = mgmtClosed[item.id].closedAt || fmtNow();
+          var tl = item.timeline || [];
+          for (var k = 0; k < tl.length - 1; k++) { tl[k].state = 'done'; tl[k].link = 'done'; }
+          if (tl.length) {
+            tl[tl.length - 1].state = 'current';
+            tl[tl.length - 1].link = 'pending';
+            tl[tl.length - 1].date = item.resolved;
+            tl[tl.length - 1].detail = 'Verified and officially closed by Municipal Management.';
+          }
+        }
+      });
+    } catch (e) {}
+    recount();
+  }
+
+  syncFromStorage();
+
   function markClosed(i) {
     i.status = 'Closed';
     i.group = 'done';
@@ -44,24 +160,8 @@
     recount();
   }
 
-  // Direct escalation: issue rolls back to management
-  function markEscalated(i, reason) {
-    var tl = (i.timeline || []).slice(0, 3);          // keep Registered, Verified, Assigned
-    tl.forEach(function(t) { t.state = 'done'; t.link = 'done'; });
-    tl.push({label: 'Escalated to management', state: 'current', link: 'pending', date: fmtNow(),
-      detail: 'You escalated this issue directly to the Oversight Department. Reason: ' + reason});
-    tl.push({label: 'Work in progress', state: 'pending', link: 'pending', date: '',
-      detail: 'Waiting for management to re-assign the issue and restart the work.'});
-    tl.push({label: 'Resolved', state: 'pending', link: 'pending', date: '',
-      detail: 'Waiting for the issue to be resolved again.'});
-    tl.push({label: 'Closed', state: 'pending', link: 'pending', date: '',
-      detail: 'Closes once you confirm the resolution or give feedback.'});
-    i.timeline = tl;
-    i.status = 'Escalated';
-    i.group = 'prog';
-    i.resolved = '';
-    i.assignedTo = 'Oversight Department (Management)';
-    i.special = 'You escalated this issue directly to the Oversight Department. It is back with management for review.';
+  function markEscalated(i, reason, escPhoto) {
+    applyEscalatedState(i, reason, fmtNow(), escPhoto);
     recount();
   }
 
@@ -90,7 +190,6 @@
   c.goHome = function() { c.view = 0; top(); };
   c.back = function() { c.view = (c.prev === 1) ? 1 : 0; top(); };
 
-  // ---- Check live status ----
   c.openTrack = function() { c.track = {id: '', error: ''}; };
   c.closeTrack = function() { c.track = null; };
   c.findIssue = function() {
@@ -106,7 +205,6 @@
     top();
   };
 
-  // ---- Feedback and escalation popups ----
   c.openFeedback = function(i, $event) {
     $event.stopPropagation();
     c.modal = {
@@ -118,16 +216,52 @@
   c.openEscalate = function(i, $event) {
     $event.stopPropagation();
     c.modal = {
-      type: 'escalate', issue: i, title: 'Reason of escalation',
-      placeholder: 'Explain why you want to escalate this issue...', button: 'Escalate', text: '', error: ''
+      type: 'escalate', issue: i, title: 'Escalate & Reopen Issue',
+      placeholder: 'Explain what part of the problem was not fixed properly...', button: 'Escalate with Photo', text: '', escPhoto: '', error: ''
     };
+  };
+
+  // Geo-stamp uploaded escalation photo onto compact canvas
+  c.handleEscPhoto = function(input) {
+    if (!input.files || !input.files[0] || !c.modal) return;
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var img = new Image();
+      img.onload = function() {
+        var cv = document.createElement('canvas');
+        cv.width = 640;
+        cv.height = 420;
+        var ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        ctx.fillStyle = 'rgba(153, 27, 27, 0.85)';
+        ctx.fillRect(0, cv.height - 54, cv.width, 54);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText('CITIZEN ESCALATION EVIDENCE • ' + c.modal.issue.id, 14, cv.height - 32);
+        ctx.font = '12px monospace';
+        ctx.fillText('GPS: ' + (c.modal.issue.gps || '26.85120, 75.80510') + ' | ' + new Date().toLocaleString(), 14, cv.height - 12);
+        $scope.$apply(function() {
+          c.modal.escPhoto = cv.toDataURL('image/jpeg', 0.82);
+          c.modal.error = '';
+        });
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(input.files[0]);
   };
 
   c.closeModal = function() { c.modal = null; };
 
   c.submitModal = function() {
     var m = c.modal;
-    if (!m.text || m.text.trim().length < 5) { m.error = 'Please write at least 5 characters.'; return; }
+    if (m.type === 'escalate' && !m.escPhoto) {
+      m.error = 'Please upload or capture a photo showing the unresolved issue.';
+      return;
+    }
+    if (!m.text || m.text.trim().length < 5) {
+      m.error = 'Please write at least 5 characters.';
+      return;
+    }
     if (m.type === 'feedback') {
       m.issue.feedbackGiven = true;
       m.issue.feedbackText = m.text.trim();
@@ -136,12 +270,17 @@
     } else {
       m.issue.escalated = true;
       m.issue.escalationReason = m.text.trim();
-      markEscalated(m.issue, m.text.trim());
-      // It is no longer resolved, so take it out of the Resolved list
+      m.issue.escPhoto = m.escPhoto;
+      try {
+        var em = JSON.parse($window.localStorage.getItem('ck_demo_escalations_v1') || '{}');
+        em[m.issue.id] = { reason: m.text.trim(), at: fmtNow(), escPhoto: m.escPhoto };
+        $window.localStorage.setItem('ck_demo_escalations_v1', JSON.stringify(em));
+      } catch (e) {}
+      markEscalated(m.issue, m.text.trim(), m.escPhoto);
       if (c.view === 1 && c.isDone) {
         c.rows = c.rows.filter(function(r) { return r !== m.issue; });
       }
-      show(m.issue.id + ' was escalated. Its status is back with management.');
+      show(m.issue.id + ' escalated with photo evidence. Management has been alerted.');
     }
     c.modal = null;
   };
@@ -467,15 +606,16 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-06 15:42:55</sys_created_on>
         <sys_id>323941b8180953107f4495f21926d293</sys_id>
-        <sys_mod_count>5</sys_mod_count>
+        <sys_mod_count>10</sys_mod_count>
         <sys_name>CK Dashboard</sys_name>
         <sys_package display_value="CityKonnect" source="x_snc_citykonnect">2c688538180953107f4495f21926d2d8</sys_package>
         <sys_policy/>
         <sys_scope display_value="CityKonnect">2c688538180953107f4495f21926d2d8</sys_scope>
         <sys_update_name>sp_widget_323941b8180953107f4495f21926d293</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-08 15:25:03</sys_updated_on>
-        <template><![CDATA[<div class='container ckd'>
+        <sys_updated_on>2026-12-14 14:22:15</sys_updated_on>
+        <template><![CDATA[```html
+<div class='container ckd'>
 
  <div ng-if='!data.loggedIn' class='ckd-welcome'>
   <h2>Report. Track. Resolved.</h2>
@@ -495,6 +635,24 @@
     <div class='ckd-actions'>
      <button type='button' class='btn btn-lg ckd-live' ng-click='c.openTrack()'>Check live status</button>
      <a class='btn btn-success btn-lg' href='?id=ck_report'>+ Report an issue</a>
+    </div>
+   </div>
+
+   <!-- Municipal Ward Service & Outage Advisories -->
+   <div ng-if='c.wardNotices && c.wardNotices.length > 0' style='margin-bottom:18px;'>
+    <div ng-repeat='n in c.wardNotices' style='background:#fffbeb; border:1px solid #fcd34d; border-left:5px solid #f59e0b; border-radius:10px; padding:14px 16px; margin-bottom:10px; box-shadow:0 2px 6px rgba(0,0,0,0.04);'>
+     <div style='display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;'>
+      <div>
+       <span style='background:#f59e0b; color:#14213d; font-size:11px; font-weight:800; padding:3px 8px; border-radius:4px; text-transform:uppercase;'>
+        <i class='fa fa-bullhorn'></i> Ward Service Advisory
+       </span>
+       <strong style='margin-left:8px; color:#0f172a; font-size:14px;'>{{n.service}} &mdash; {{n.ward}}</strong>
+      </div>
+      <span style='font-size:12px; font-weight:700; color:#b45309;'>
+       <i class='fa fa-clock-o'></i> {{n.date}} &bull; {{n.timeWindow}}
+      </span>
+     </div>
+     <p style='margin:0; font-size:13px; color:#334155; line-height:1.5;'>{{n.message}}</p>
     </div>
    </div>
 
@@ -630,6 +788,39 @@
     </div>
    </div>
 
+   <!-- Geo-Verified Visual Evidence (Before, After-Work, Escalation & Final Rework Photos) -->
+   <div class='panel panel-default' ng-if='c.sel && (c.sel.photo || c.sel.afterPhoto || c.sel.escPhoto || c.sel.reworkAfterPhoto)'>
+    <div class='panel-heading'><strong><i class='fa fa-camera' style='color:#0b6e75;'></i> Geo-Verified Visual Evidence</strong></div>
+    <div class='panel-body'>
+     <div class='row'>
+      <div class='col-sm-6' ng-if='c.sel.photo' style='margin-bottom:14px;'>
+       <div style='font-size:11px; font-weight:800; color:#475569; text-transform:uppercase; margin-bottom:6px;'>
+        1. Your Reported Issue Photo
+       </div>
+       <img ng-src='{{c.sel.photo}}' alt='Citizen Reported Photo' style='width:100%; max-height:250px; object-fit:cover; border-radius:8px; border:1px solid #cbd5e1;'>
+      </div>
+      <div class='col-sm-6' ng-if='c.sel.afterPhoto' style='margin-bottom:14px;'>
+       <div style='font-size:11px; font-weight:800; color:#15803d; text-transform:uppercase; margin-bottom:6px;'>
+        2. Crew Verified After-Work Proof
+       </div>
+       <img ng-src='{{c.sel.afterPhoto}}' alt='Crew After Work Photo' style='width:100%; max-height:250px; object-fit:cover; border-radius:8px; border:2px solid #22c55e;'>
+      </div>
+      <div class='col-sm-6' ng-if='c.sel.escPhoto' style='margin-bottom:14px;'>
+       <div style='font-size:11px; font-weight:800; color:#b91c1c; text-transform:uppercase; margin-bottom:6px;'>
+        3. Your Escalation Evidence Photo
+       </div>
+       <img ng-src='{{c.sel.escPhoto}}' alt='Escalation Evidence Photo' style='width:100%; max-height:250px; object-fit:cover; border-radius:8px; border:2px solid #ef4444;'>
+      </div>
+      <div class='col-sm-6' ng-if='c.sel.reworkAfterPhoto' style='margin-bottom:14px;'>
+       <div style='font-size:11px; font-weight:800; color:#0b6e75; text-transform:uppercase; margin-bottom:6px;'>
+        4. Final Re-Work Verified Proof
+       </div>
+       <img ng-src='{{c.sel.reworkAfterPhoto}}' alt='Final Rework Proof' style='width:100%; max-height:250px; object-fit:cover; border-radius:8px; border:2px solid #0b6e75;'>
+      </div>
+     </div>
+    </div>
+   </div>
+
    <div class='panel panel-default' ng-if='c.sel.note'>
     <div class='panel-heading'><strong>Resolution details</strong></div>
     <div class='panel-body'>
@@ -698,6 +889,18 @@
    <h4>{{c.modal.title}}</h4>
    <p class='text-muted'><small>{{c.modal.issue.id}} &middot; {{c.modal.issue.shortDesc}}</small></p>
    <div class='alert alert-danger' ng-if='c.modal.error'>{{c.modal.error}}</div>
+
+   <div ng-if='c.modal.type === "escalate"' style='margin-bottom:12px; background:#fef2f2; border:1px solid #fecaca; padding:12px; border-radius:8px;'>
+    <label style='font-size:12px; font-weight:700; color:#991b1b; display:block; margin-bottom:6px;'>
+     <i class='fa fa-camera'></i> Upload Photo of Unresolved / Damaged Area (Required)
+    </label>
+    <input type='file' accept='image/*' capture='environment' class='form-control' onchange='angular.element(this).scope().c.handleEscPhoto(this)'>
+    <div ng-if='c.modal.escPhoto' style='margin-top:8px;'>
+     <img ng-src='{{c.modal.escPhoto}}' style='width:100%; max-height:170px; object-fit:cover; border-radius:6px; border:2px solid #dc2626;'>
+     <small style='color:#15803d; font-weight:700;'><i class='fa fa-check-circle'></i> Geo-stamped escalation photo attached</small>
+    </div>
+   </div>
+
    <textarea class='form-control' rows='4' maxlength='500' ng-model='c.modal.text' placeholder='{{c.modal.placeholder}}'></textarea>
    <div class='ckd-modal-btns'>
     <button type='button' class='btn btn-default' ng-click='c.closeModal()'>Cancel</button>
@@ -708,6 +911,8 @@
 
  <div class='ckd-toast alert alert-success' ng-if='c.toast'>{{c.toast}}</div>
 
-</div>]]></template>
+</div>
+
+```]]></template>
     </sp_widget>
 </record_update>
